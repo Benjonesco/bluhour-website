@@ -1,0 +1,38 @@
+#!/usr/bin/env node
+/* Retake the panel screenshots used on the home page from the current demo build.
+   Usage:  npm i puppeteer-core && node tools/shots.js [outDir]      (default outDir: assets)
+   Needs Chrome; set CHROME=/path/to/chrome if it is not at /usr/bin/google-chrome.          */
+const puppeteer = require('puppeteer-core'), http = require('http'), fs = require('fs'), path = require('path');
+const root = path.join(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(root, 'assets'));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.json': 'application/json' };
+(async () => {
+  const srv = http.createServer((q, s) => {
+    const f = path.join(root, decodeURIComponent(q.url.split('?')[0]));
+    if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { s.writeHead(404); return s.end(); }
+    s.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(s);
+  }).listen(0);
+  const b = await puppeteer.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome',
+    args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] });
+  const p = await b.newPage();
+  await p.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1.25 });   // 1600 x 1000 images
+  p.on('pageerror', e => console.log('page error:', e.message));
+  await p.evaluateOnNewDocument(() => { try { localStorage.setItem('brio.homeMode', 'live'); } catch (e) {} });
+  await p.goto(`http://127.0.0.1:${srv.address().port}/demo/index.html`, { waitUntil: 'domcontentloaded' });
+  await sleep(3000);
+  await p.addStyleTag({ content: '.stagehint{visibility:hidden}' });   // drag hint and capture frame rate
+  const tap = async t => {
+    const ok = await p.evaluate(t => { const e = [...document.querySelectorAll('button,.tile,[role=button],div,span')]
+      .filter(b => b.offsetParent !== null).find(b => b.textContent.trim() === t); if (e) e.click(); return !!e; }, t);
+    if (!ok) console.log('could not find "' + t + '" (the panel layout may have changed)'); await sleep(900);
+  };
+  const sec = async s => { await p.evaluate(s => document.querySelector(`button[data-sec="${s}"]`).click(), s); await sleep(1500); };
+  const look = async n => { await sec('looks'); await tap('Live'); await tap(n); await tap('Simple'); };
+  const shot = n => p.screenshot({ path: path.join(out, `screen-${n}.webp`), type: 'webp', quality: 86 });
+  await tap('Peak Hour'); await tap('Figure 8'); await tap('Simple'); await sleep(4000); await shot('home');
+  await sec('stage'); await tap('Main room'); await tap('Show crowd'); await sleep(9000); await shot('stage-inside');
+  await look('Afterglow'); await sec('stage'); await tap('Rooftop terrace'); await sleep(7000); await shot('stage-tent');
+  await look('Peak Hour');
+  for (const s of ['design', 'sound', 'faders', 'overrides', 'lab']) { await sec(s); await sleep(1500); await shot(s); }
+  await b.close(); srv.close(); console.log('wrote 8 screenshots to', out);
+})();

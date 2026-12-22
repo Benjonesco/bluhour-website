@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""Rebuild demo/index.html from a BluHour standalone panel build.
+
+    python3 tools/make_demo.py path/to/bluhour-vX.YY.html
+
+Two small patches make the panel a self-contained demo:
+  0. build the show first with tools/make_show.py
+  1. it loads demo/demo-show.js and uses that show when the browser has none saved
+  2. it never looks for a board, so it shows "Preview only" instead of "Not connected"
+Each patch is matched on exact text and the script stops if the text is not found.
+"""
+import pathlib, sys
+
+src = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+out = pathlib.Path(__file__).resolve().parent.parent / "demo" / "index.html"
+
+def patch(text, old, new):
+    if text.count(old) != 1:
+        sys.exit("Could not find exactly one copy of: " + old[:70])
+    return text.replace(old, new)
+
+src = patch(src,
+    "if (s && s.version) return Object.assign({}, DEFAULT_SHOW, s); } catch(e){} return structuredClone(DEFAULT_SHOW); }",
+    "if (s && s.version) return Object.assign({}, DEFAULT_SHOW, s); } catch(e){} if (window.__DEMO_SHOW) return Object.assign({}, DEFAULT_SHOW, structuredClone(window.__DEMO_SHOW)); return structuredClone(DEFAULT_SHOW); }")
+src = patch(src, "function serverUrl(){\n", "function serverUrl(){\n  if (window.__DEMO_SHOW) return '';   /* website demo: no board */\n")
+src = src.replace("<head>", '<head>\n<script src="demo-show.js"></script>', 1)
+src = src.replace("<title>BluHour</title>", "<title>BluHour live demo</title>", 1)
+src = src.replace("Dev" + "olve", "a venue")   # code comments name the first install
+out.write_text(src, encoding="utf-8")
+print("wrote", out, len(src), "bytes")
