@@ -305,3 +305,4 @@ a.card-link:hover{border-color:#35608F;transform:translateY(-3px)}
 .shot{margin:22px 0 0}.shot img{display:block;width:100%;height:auto;border-radius:12px;border:1px solid #2A5288}
 .shot figcaption{margin-top:8px;font-size:13px;color:#9FB2CF}
 @media (max-width:520px){.song{flex-wrap:wrap}.song span{flex:1 1 calc(50% - 4px)!important}}
+.theory + .facts{margin-top:clamp(48px,7vw,88px)}
