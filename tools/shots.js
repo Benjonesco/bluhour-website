@@ -17,7 +17,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
   const p = await b.newPage();
   await p.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1.25 });   // 1600 x 1000 images
   p.on('pageerror', e => console.log('page error:', e.message));
-  await p.evaluateOnNewDocument(() => { try { localStorage.setItem('brio.homeMode', 'live'); } catch (e) {} });
+  await p.evaluateOnNewDocument(() => { try { localStorage.setItem('brio.homeMode', 'live'); } catch (e) {} window.__DEMO_NO_START = true; });   // the script picks its own looks
   await p.goto(`http://127.0.0.1:${srv.address().port}/demo/index.html`, { waitUntil: 'domcontentloaded' });
   await sleep(3000);
   await p.addStyleTag({ content: '.stagehint{visibility:hidden}' });   // drag hint and capture frame rate

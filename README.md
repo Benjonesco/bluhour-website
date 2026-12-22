@@ -40,7 +40,9 @@ python3 tools/make_demo.py path/to/bluhour-vX.YY.html
 
 One command refreshes everything that comes from the panel software:
 
-    sh tools/update.sh path/to/bluhour-vX.YY.html
+    sh tools/update.sh path/to/bluhour-vX.YY.html path/to/phone.html
+
+The second path is optional. It is `assets/phone.html` from the same build's app zip, and it retakes the phone remote picture on the Live demo page.
 
 It rebuilds the live demo from the new build (`tools/make_demo.py`), strips comments and minifies the code
 (`tools/minify_demo.js`), and retakes the eight home page screenshots (`tools/shots.js`). It needs Python 3,

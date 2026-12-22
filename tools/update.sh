@@ -8,4 +8,5 @@ cd "$(dirname "$0")/.."
 python3 tools/make_demo.py "$1"
 node tools/minify_demo.js
 node tools/shots.js
+[ -f "$2" ] && node tools/phone_shot.js "$2"   # optional: phone.html from the same build, for the phone remote picture
 echo "Done. Check index.html in a browser, then: git add -A && git commit -m 'Update to new panel build' && git push"

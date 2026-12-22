@@ -84,8 +84,8 @@ row("MD", "betopper/lb150", "Booth spot", "DJ booth", "A1", [(0.38, 0.14), (0.62
 row("MU", "shehds/led-flat-par-18x18w", "Wall wash", "Wall washes", "A1",
     [(0.03, 0.15), (0.03, 0.4), (0.03, 0.65), (0.03, 0.9), (0.97, 0.15), (0.3, 0.98), (0.5, 0.98), (0.7, 0.98)], 2, mount="ceiling")
 add("M_BAR", "generic/rgbw-fader", "Main bar glow", "Bars", "A1", 0.9, 0.6, 2, strip=True, mount="ceiling")
-add("M_CO2A", "generic/co2-jet-relay", "CO2 left", "", "A1", 0.3, 0.12, 2, atmos={"kind": "co2"}, mount="ceiling")
-add("M_CO2B", "generic/co2-jet-relay", "CO2 right", "", "A1", 0.7, 0.12, 2, atmos={"kind": "co2"}, mount="ceiling")
+add("M_CO2A", "generic/co2-jet-relay", "CO2 cannon left", "", "A1", 0.3, 0.12, 2, atmos={"kind": "co2"}, mount="ceiling")
+add("M_CO2B", "generic/co2-jet-relay", "CO2 cannon right", "", "A1", 0.7, 0.12, 2, atmos={"kind": "co2"}, mount="ceiling")
 add("M_HAZE", "chauvet-dj/hurricane-haze-4d", "Hazer", "", "A1", 0.08, 0.08, 2, mount="ceiling")
 add("M_FOG", "generic/fogger-rgb-15ch-unmapped", "Fogger", "", "A1", 0.92, 0.08, 2, atmos={"kind": "smoke", "ch": 1}, mount="ceiling")
 
@@ -135,8 +135,17 @@ looks = [
     look(13, "Lights Up", "#DEE2E6", C(255, 255, 255, 255), dim=1.0, gl={"Beams": 0, "Strobe Panels": 0}),
 ]
 
+# Aim every moving head somewhere of its own, so beams fan across the room and never hang straight down.
+HEADS = ("clay-paky/sharpy", "chauvet-dj/intimidator-spot-375z-irc", "betopper/lm0740d", "betopper/lb150")
+aims = {}
+for n, f in enumerate(x for x in fixtures if x["fixtureId"] in HEADS):
+    side = -1 if f["x"] < 0.5 else 1
+    aims[f["uid"]] = {"pan": round(0.5 + side * (0.07 + 0.05 * (n % 3)), 3), "tilt": round(0.5 + (0.13 + 0.035 * (n % 4)) * (1 if n % 2 else -1), 3)}
+for l in looks:
+    l["state"]["move"]["per"] = dict(aims)
+
 show = {
-    "version": 1, "venue": "Afterglow", "showName": "Saturday night", "pin": "1234", "server": "",
+    "version": 1, "startLook": "LK04", "venue": "Afterglow", "showName": "Saturday night", "pin": "1234", "server": "",
     "fixtures": fixtures,
     "universes": [{"id": i, "name": n, "shield": False, "artnet": {"on": True, "target": f"10.0.0.{20 + i}", "universe": i}, "sacn": {"on": False, "universe": i}}
                   for i, n in ((1, "Main room A"), (2, "Main room B"), (3, "Velvet lounge"), (4, "Sky lounge"))],

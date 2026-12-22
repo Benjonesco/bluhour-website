@@ -118,8 +118,7 @@
       if (e.key === 'ArrowRight') { next(); stopAuto(); e.preventDefault(); }
       if (e.key === 'ArrowLeft') { prev(); stopAuto(); e.preventDefault(); }
     });
-    flip.addEventListener('pointerenter', function () { hover = true; });
-    flip.addEventListener('pointerleave', function () { hover = false; });
+    /* The stack keeps turning under the pointer; the pause button is the way to stop it. */
 
     /* Swipe on touch screens. */
     var sx = null;
