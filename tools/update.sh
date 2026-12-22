@@ -4,7 +4,7 @@
 set -e
 cd "$(dirname "$0")/.."
 [ -f "$1" ] || { echo "usage: sh tools/update.sh path/to/bluhour-vX.YY.html"; exit 1; }
-[ -d tools/node_modules ] || (cd tools && npm i --no-save terser puppeteer-core)
+[ -d tools/node_modules ] || [ -n "$NODE_PATH" ] || (cd tools && npm i --no-save terser puppeteer-core)
 python3 tools/make_show.py "$1"   # the demo club, patched from this build's fixture library
 python3 tools/make_demo.py "$1"
 node tools/minify_demo.js

@@ -38,9 +38,6 @@ def patch(text, old, new):
         sys.exit("Could not find exactly one copy of: " + old[:70])
     return text.replace(old, new)
 
-src = patch(src,
-    "if (s && s.version) return Object.assign({}, DEFAULT_SHOW, s); } catch(e){} return structuredClone(DEFAULT_SHOW); }",
-    "if (s && s.version) return Object.assign({}, DEFAULT_SHOW, s); } catch(e){} return structuredClone(DEFAULT_SHOW); }")
 # the demo always opens on the demo show: whatever a visitor changed or saved last time must not replace it
 src = patch(src, "function loadShow(){ try {", "function loadShow(){ if (window.__DEMO_SHOW) return Object.assign({}, DEFAULT_SHOW, structuredClone(window.__DEMO_SHOW)); try {")
 src = patch(src, "function serverUrl(){\n", "function serverUrl(){\n  if (window.__DEMO_SHOW) return '';   /* website demo: no board */\n")

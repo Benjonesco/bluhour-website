@@ -180,6 +180,7 @@ show = {
              "hidden": ["now", "positions", "strobe"],
              "seen": ["preview", "looks", "colors", "effects", "movement", "gobos", "soundcard", "perform", "now", "positions", "strobe"], "v": 5},
     "goboWithPrism": True, "soundCalm": 0.45,
+    "perform": {"atmos": {"co2": {"burst": 2}}},   # a CO2 blast lasts 2 seconds
     "auto": {"on": True, "tz": "America/New_York", "lat": 40.7128, "lon": -74.006, "place": "New York, NY", "resume": True},
     "schedules": [
         {"id": "S1", "name": "Doors", "on": True, "days": [4, 5, 6], "when": {"type": "sunset", "time": "20:00", "offset": 30}, "do": {"type": "look", "id": "LK01", "fade": 5}},
