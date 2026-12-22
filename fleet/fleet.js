@@ -144,7 +144,7 @@
       return gh("GET", repoPath("owner.json"), { raw: true, missing: null });
     }).then(function (t) {
       try { S.ownerKey = t ? JSON.parse(t).key : null; } catch (e) { S.ownerKey = null; }
-      if (!S.ownerKey) { S.ownerKey = S.pub; return putFile("owner.json", JSON.stringify({ key: S.pub, note: "The owner's public key for commands from the units page. Put SEND_PASSWORD=<key> in each unit's /etc/bluhour/remote.conf." }, null, 1) + "\n", "Owner key for the units page"); }
+      if (!S.ownerKey) { S.ownerKey = S.pub; return putFile("owner.json", JSON.stringify({ key: S.pub, note: "The owner's public key for commands from the units page. Put ADMIN_KEY=<key> in each unit's /etc/bluhour/remote.conf." }, null, 1) + "\n", "Owner key for the units page"); }
     }).then(function () {
       document.getElementById("who").textContent = S.logs;
       document.getElementById("lock").hidden = false;
@@ -301,7 +301,7 @@
       releasesCard(),
       h("section", { class: "card" }, h("h2", null, "Owner key"),
         h("p", { class: "sub" }, "A unit takes commands from this page only when this line is in its settings file, /etc/bluhour/remote.conf. Until then the page can only show what the unit reports."),
-        h("pre", { id: "ownerkey" }, "SEND_PASSWORD=" + S.pub)),
+        h("pre", { id: "ownerkey" }, "ADMIN_KEY=" + S.pub)),
       localStorage.getItem(VAULT) ? h("section", { class: "card" }, h("h2", null, "Setup file"),
         h("p", { class: "sub" }, "Saves this browser's setup (the token and repository names) as one file, encrypted with your passphrase. On a new browser, or after this one's data is cleared, choose the file on the setup screen and type the passphrase. Without the passphrase the file is no use to anyone; keep it somewhere private all the same."),
         h("div", { class: "row" }, h("button", { class: "btn", id: "savesetup", on: { click: function () {
@@ -320,7 +320,7 @@
     if (!S.ownerKey || S.ownerKey === S.pub) return null;
     return h("div", { class: "banner bad" }, "The passphrase on this device is not the one your units were set up with, so they will refuse commands sent from here. Lock, choose Forget this device, and set it up again with the original passphrase. ",
       h("button", { class: "btn small quiet", on: { click: function () {
-        confirmBox("Use this passphrase from now on?", "Every unit will then need the new SEND_PASSWORD line in its settings before it takes commands again.", "Use this one", function () {
+        confirmBox("Use this passphrase from now on?", "Every unit will then need the new ADMIN_KEY line in its settings before it takes commands again.", "Use this one", function () {
           putFile("owner.json", JSON.stringify({ key: S.pub }, null, 1) + "\n", "Owner key changed").then(function () { S.ownerKey = S.pub; render(); }).catch(oops);
         });
       } } }, "Or make this the owner key"));
@@ -415,10 +415,10 @@
       var body;
       if (ks === "off") body = h("section", { class: "card" }, h("h2", null, "Remote control is not set up on this unit"),
         h("p", null, "Add this line to /etc/bluhour/remote.conf on the unit (over SSH, or at the venue). It takes effect within a couple of minutes, with no restart."),
-        h("pre", null, "SEND_PASSWORD=" + S.pub),
+        h("pre", null, "ADMIN_KEY=" + S.pub),
         h("p", { class: "sub" }, "Until then this page shows what the unit reports and nothing can be sent to it."));
       else if (ks === "other") body = h("section", { class: "card" }, h("h2", null, "This unit answers to a different owner key"),
-        h("p", null, "Its settings hold an SEND_PASSWORD made from another passphrase. Replace that line on the unit with this one:"), h("pre", null, "SEND_PASSWORD=" + S.pub));
+        h("p", null, "Its settings hold an ADMIN_KEY made from another passphrase. Replace that line on the unit with this one:"), h("pre", null, "ADMIN_KEY=" + S.pub));
       else body = h("section", { class: "card" }, h("h2", null, "Not logged on"),
         h("p", null, "Until you log on, this unit sends only its build, whether it is well and whether an update is waiting. Logging on asks it for the full picture: hardware, numbers, logs, and the controls."),
         h("div", { class: "row" }, ask(b, "Log on", "session", "30", { gold: true, disabled: wait.some(function (c) { return c.cmd === "session"; }) }),
