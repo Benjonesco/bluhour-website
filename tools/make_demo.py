@@ -53,6 +53,10 @@ src = src[:i] + HOOK + src[i:]
 for old, new in (("the UNO Media Carrier", "the controller"), ("UNO Media Carrier", "controller"), ("Media Carrier mic jack", "mic jack"),
                  ("the Media Carrier", "the controller"), ("Media Carrier", "controller")):
     src = src.replace(old, new)
+# The panel and the phone remote find each other on a shared channel. The page gives both the same ?s= value, so a visitor
+# with the demo open in two tabs gets two separate pairs (one shared channel made the remote flicker between them).
+if src.count("'bluhour-preview'") != 1: sys.exit("could not find the preview channel name")
+src = src.replace("'bluhour-preview'", "('bluhour-preview-' + (new URLSearchParams(location.search).get('s') || ''))")
 src = src.replace("Venue name, e.g. The Avenue", "Venue name")   # no example venue names in the public demo
 src = src.replace("Dev" + "olve", "a venue")   # code comments name the first install
 out.write_text(src, encoding="utf-8")

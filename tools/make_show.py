@@ -90,10 +90,11 @@ row("MD", "martin/rush-mh1-profile", "Booth spot", "DJ booth", "A1", [(0.38, 0.1
 row("MU", "martin/rush-par-1-rgbw", "Wall wash", "Wall washes", "A1",
     [(0.03, 0.15), (0.03, 0.4), (0.03, 0.65), (0.03, 0.9), (0.97, 0.12), (0.97, 0.92), (0.35, 0.02), (0.65, 0.02)], 2, mount="ceiling")
 add("M_BAR", "generic/rgbw-fader", "Main bar glow", "Bars", "A1", 0.9, 0.6, 2, strip=True, mount="ceiling")
-add("M_CO2A", "generic/co2-jet-relay", "CO2 cannon left", "", "A1", 0.3, 0.12, 2, atmos={"kind": "co2"}, mount="ceiling")
-add("M_CO2B", "generic/co2-jet-relay", "CO2 cannon right", "", "A1", 0.7, 0.12, 2, atmos={"kind": "co2"}, mount="ceiling")
+# CO2 cannons: four across the front of the DJ booth and one at each corner of the dance floor
+row("MC", "generic/co2-jet-relay", "CO2 cannon", "", "A1", [(0.2, 0.13), (0.4, 0.13), (0.6, 0.13), (0.8, 0.13), (0.22, 0.34), (0.78, 0.34), (0.22, 0.7), (0.78, 0.7)], 2, atmos={"kind": "co2"}, mount="ceiling")
 add("M_HAZE", "chauvet-dj/hurricane-haze-4d", "Hazer", "", "A1", 0.08, 0.08, 2, mount="ceiling")
-add("M_FOG", "generic/fogger-rgb-15ch-unmapped", "Fogger", "", "A1", 0.92, 0.08, 2, atmos={"kind": "smoke", "ch": 1}, mount="ceiling")
+# smoke jets: two by the DJ, two at the sides of the floor
+row("MF", "generic/fogger-rgb-15ch-unmapped", "Smoke jet", "", "A1", [(0.12, 0.1), (0.88, 0.1), (0.12, 0.55), (0.82, 0.3)], 2, atmos={"kind": "smoke", "ch": 1}, mount="ceiling")
 
 # ── Velvet lounge: universe 3 ──
 row("LW", "martin/rush-par-2-rgbw-zoom", "Lounge wash", "Lounge", "A2", grid(3, 3, 0.18, 0.82, 0.15, 0.8), 3, mount="ceiling", aim="down")

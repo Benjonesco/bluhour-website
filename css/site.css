@@ -69,7 +69,7 @@ h1{font-size:clamp(40px,6.4vw,84px);font-weight:800;letter-spacing:-.035em;line-
   position:relative;width:100%;aspect-ratio:16/8.4;max-height:760px;perspective:1500px;perspective-origin:62% 28%;outline-offset:8px;border-radius:18px}
 .horizon{position:absolute;left:-50vw;right:-50vw;bottom:7%;height:1px;background:linear-gradient(90deg,transparent,rgba(245,166,35,.0) 20%,rgba(245,166,35,.75) 50%,rgba(63,125,255,.5) 72%,transparent);box-shadow:0 0 40px 6px rgba(245,166,35,.16)}
 .win{position:absolute;left:1%;bottom:3%;width:var(--w);margin:0;transform-origin:0 60%;
-  transform:translate3d(calc(var(--i)*var(--dx)),calc(var(--i)*var(--dy)),calc(var(--i)*var(--dz))) rotateY(var(--ry)) rotateX(var(--rx,0deg));
+  transform:translate3d(calc(var(--i)*var(--dx)),calc(var(--i)*var(--dy)),calc(var(--i)*var(--dz))) rotateY(var(--ry)) rotateX(var(--rx,0deg)) scale(var(--s,1));
   transition:transform .75s cubic-bezier(.2,.85,.25,1),opacity .45s ease,filter .6s ease;
   border-radius:12px;cursor:pointer;-webkit-box-reflect:below 6px linear-gradient(transparent 72%,rgba(255,255,255,.16));will-change:transform,opacity;
   background:var(--navy);border:1px solid rgba(160,200,255,.34);
@@ -322,3 +322,6 @@ a.card-link:hover{border-color:#35608F;transform:translateY(-3px)}
 .faq ol{margin:0;padding:0 0 20px 22px;display:grid;gap:8px;color:#C3D1E6;font-size:16px;line-height:1.55}
 .sec-sub a{color:var(--gold)}
 @media (max-width:480px){.nav-links{gap:14px;justify-content:space-between}.nav-links a{font-size:13.5px}}
+/* the screen on show stands larger and turns a little more toward the viewer than the ones stacked behind it */
+.win.front{--s:1.2;--ry:24deg}
+@media (max-width:900px){.win.front{--s:1.16;--ry:22deg}}

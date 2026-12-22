@@ -17,7 +17,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
   const p = await b.newPage();
   await p.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1.25 });   // 1600 x 1000 images
   p.on('pageerror', e => console.log('page error:', e.message));
-  await p.evaluateOnNewDocument(() => { try { localStorage.setItem('brio.homeMode', 'live'); } catch (e) {} window.__DEMO_NO_START = true; });   // the script picks its own looks
+  await p.evaluateOnNewDocument(() => { try { localStorage.setItem('blu.homeMode', 'live'); } catch (e) {} window.__DEMO_NO_START = true; });   // the script picks its own looks
   await p.goto(`http://127.0.0.1:${srv.address().port}/demo/index.html`, { waitUntil: 'domcontentloaded' });
   await sleep(3000);
   await p.addStyleTag({ content: '.stagehint,.autowarn{visibility:hidden}.exitdemo{display:none!important}' });   // drag hint and capture frame rate
@@ -28,24 +28,27 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
   };
   const sec = async s => { await p.evaluate(s => document.querySelector(`button[data-sec="${s}"]`).click(), s); await sleep(1500); };
   const look = async n => { await sec('looks'); await tap('Live'); await tap(n); await tap('Simple'); };
-  const crop = n => p.screenshot({ path: path.join(out, `room-${n}.webp`), type: 'webp', quality: 88, clip: { x: 190, y: 268, width: 1018, height: 380 } });   // the 3D picture alone, for the feature cards
+  /* close-ups are taken at twice the pixel density, so they stay sharp when a page shows them large */
+  const sharp = async (file, clip) => { await p.setViewport({ width: 1280, height: 800, deviceScaleFactor: 2.5 }); await sleep(900); await p.screenshot({ path: path.join(out, file), type: 'webp', quality: 86, clip }); await p.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1.25 }); await sleep(600); };
+  const crop = n => sharp(`room-${n}.webp`, { x: 190, y: 268, width: 1018, height: 380 });   // the 3D picture alone, for the feature cards
   const shot = n => p.screenshot({ path: path.join(out, `screen-${n}.webp`), type: 'webp', quality: 86 });
   await tap('Peak Hour'); await tap('Figure 8'); await tap('Simple'); await sleep(4000); await shot('home');
+  await sharp('theory-color.webp', { x: 429, y: 138, width: 418, height: 168 }); await sharp('theory-sound.webp', { x: 853, y: 237, width: 413, height: 240 });   // the two panel close-ups on the What it does page
   await sec('stage'); await tap('Main room'); await tap('Show crowd'); await sleep(9000); await shot('stage-inside'); await crop('inside');
   await look('Afterglow'); await sec('stage'); await tap('Sky lounge'); await sleep(7000); await shot('stage-tent'); await crop('tent');
   await look('Peak Hour');
   for (const s of ['design', 'sound', 'faders', 'overrides', 'lab']) { await sec(s); await sleep(1500); await shot(s); }
   /* the Lab's other two tabs, for the schedule walk-through on the What it does page */
-  const part = n => p.screenshot({ path: path.join(out, `${n}.webp`), type: 'webp', quality: 88, clip: { x: 168, y: 84, width: 1112, height: 624 } });
+  const part = n => sharp(`${n}.webp`, { x: 168, y: 84, width: 1112, height: 624 });
   await part('lab-effects'); await tap('Sequences'); await sleep(800); await part('lab-sequences'); await tap('Schedule'); await sleep(1200); await part('lab-schedule');
   /* the patch tutorial on the Getting started page: the four steps of Setup > Patch > Add a light (setup PIN 1234 in the demo show) */
   const press = async t => { await p.evaluate(t => { const e = [...document.querySelectorAll('button')].filter(b => b.offsetParent !== null).find(b => b.textContent.trim().startsWith(t)); if (e) e.click(); }, t); await sleep(1000); };
   const step = async n => { await p.evaluate(() => document.querySelectorAll('#setup *').forEach(e => { if (e.scrollTop) e.scrollTop = 0; })); await sleep(300);
-    await p.screenshot({ path: path.join(out, `patch-${n}.webp`), type: 'webp', quality: 88, clip: { x: 222, y: 76, width: 1010, height: 590 } }); };
+    await sharp(`patch-${n}.webp`, { x: 222, y: 76, width: 1010, height: 590 }); };
   await p.evaluate(() => document.querySelector('button.gear').click()); await sleep(800);
   for (const d of ['1', '2', '3', '4']) await tap(d);
   await press('+ Add a light'); await p.type('#setup input[placeholder^="Search brand"]', 'sharpy'); await sleep(900);
   await p.evaluate(() => document.querySelectorAll('#setup button.fx')[1].click()); await sleep(1500); await step(1);
   await press('Next:'); await step(2); await press('Next:'); await step(3); await press('Next:'); await step(4);
-  await b.close(); srv.close(); console.log('wrote 17 images to', out);
+  await b.close(); srv.close(); console.log('wrote 19 images to', out);
 })();

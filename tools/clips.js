@@ -5,14 +5,14 @@
    comes out smooth even on a machine with no graphics card. */
 const puppeteer = require('puppeteer-core'), http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), { execFileSync } = require('child_process');
 const root = path.join(__dirname, '..'), out = path.join(root, 'assets');
-const S = 4;                                   // how much the panel's clock is slowed while recording
+const SLOW = 4;                                // how much the panel's clock is slowed while recording (a clip can ask for more)
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.json': 'application/json' };
 
 /* each clip: steps are [seconds into the finished clip, what to tap]; len is the clip's length in seconds */
 const CLIPS = {
   home:  { len: 6, before: [], steps: [[1.5, 'Neon'], [3, 'Inferno'], [4.5, 'Peak Hour']] },
-  stage: { len: 6, before: ['sec:stage', 'Main room', 'Show crowd'], steps: [] },
+  stage: { len: 6, slow: 12, fps: 24, before: ['sec:stage', 'Main room', 'Show crowd'], steps: [] },
   lab:   { len: 9, before: ['sec:lab'], steps: [[1, 'Ocean wave'], [3.2, 'Sequences'], [4.6, 'Dance floor rotation'], [6.2, 'Schedule']] },
 };
 
@@ -27,6 +27,7 @@ const CLIPS = {
     args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] });
   for (const name of want) {
     const C = CLIPS[name]; if (!C) { console.log('no clip called', name); continue; }
+    const S = C.slow || SLOW;
     const p = await b.newPage(); await p.setViewport({ width: 1280, height: 800 });
     p.on('pageerror', e => console.log('page error:', e.message));
     await p.evaluateOnNewDocument(S => {
@@ -56,7 +57,7 @@ const CLIPS = {
     const list = frames.map(([n, ts], i) => `file '${n}'\nduration ${(((frames[i + 1] || [0, ts + 0.1 * S])[1] - ts) / S).toFixed(4)}`).join('\n') + `\nfile '${frames[frames.length - 1][0]}'\n`;
     fs.writeFileSync(path.join(dir, 'list.txt'), list);
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(dir, 'list.txt'), '-t', String(C.len),
-      '-vf', 'fps=15,scale=960:600:flags=lanczos', '-c:v', 'libx264', '-preset', 'slow', '-crf', '29', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', path.join(out, `clip-${name}.mp4`)]);
+      '-vf', `fps=${C.fps || 15},scale=960:600:flags=lanczos`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '29', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', path.join(out, `clip-${name}.mp4`)]);
     console.log(name, frames.length, 'frames,', Math.round(fs.statSync(path.join(out, `clip-${name}.mp4`)).size / 1024), 'KB');
   }
   await b.close(); srv.close();

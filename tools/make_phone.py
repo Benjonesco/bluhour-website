@@ -8,6 +8,10 @@ The page is used as it is: opened with ?preview=1 it drives the demo panel on th
 import pathlib, sys
 src = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
 out = pathlib.Path(__file__).resolve().parent.parent / "demo" / "phone.html"
+# The panel and the phone remote find each other on a shared channel. The page gives both the same ?s= value, so a visitor
+# with the demo open in two tabs gets two separate pairs (one shared channel made the remote flicker between them).
+if src.count("'bluhour-preview'") != 1: sys.exit("could not find the preview channel name")
+src = src.replace("'bluhour-preview'", "('bluhour-preview-' + (new URLSearchParams(location.search).get('s') || ''))")
 src = src.replace("BJP Lighting", "BluHour")   # the public demo carries the product name only
 out.write_text(src, encoding="utf-8")
 print("wrote", out, len(src), "bytes")
