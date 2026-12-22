@@ -58,7 +58,7 @@
     return String(s || '').replace(/\r/g, '').split(/\n\s*\n/).map(function (p) { return p.trim(); }).filter(Boolean)
       .map(function (p) { return '<p style="margin:0 0 16px;font:400 16px/1.6 ' + FONT + ';color:' + C.soft + '">' + inline(p).replace(/\n/g, '<br>') + '</p>'; }).join('\n');
   }
-  function lines(s) { return String(s || '').split('\n').map(function (x) { return x.replace(/^\s*[-*•]\s*/, '').trim(); }).filter(Boolean); }
+  function lines(s) { return String(s || '').split('\n').map(function (x) { return x.replace(/^\s*[-*•]\s+/, '').trim(); }).filter(Boolean); }
   function heroUrl(h) {
     h = String(h || '').trim();
     if (!h) return '';
