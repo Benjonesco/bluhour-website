@@ -19,6 +19,12 @@ HOOK = r"""
 /* website demo: the page around the demo can ask it to listen. Audio is analysed in the browser and never leaves it. */
 /* website demo: start on a lively look so the room is lit and the moving heads are aimed around it, unless the visitor already changed things */
 if (window.__DEMO_SHOW && !window.__DEMO_NO_START && !live.look) { try { const l0 = show.looks.find(l => l.id === window.__DEMO_SHOW.startLook); if (l0) { applyLook(l0); live.look = l0.id; renderMain(); } } catch (e) {} }
+/* website demo: opened full screen (not inside the site's frame), it offers a way back to the site */
+if (window.top === window.self) { try {
+  const st = document.createElement('style'); st.textContent = '.exitdemo{position:fixed;z-index:90;left:50%;top:0;transform:translateX(-50%);display:flex;align-items:center;gap:6px;height:26px;padding:0 14px;border-radius:0 0 12px 12px;background:#FAB005;color:#0B1A2B;font:700 12.5px/1 inherit;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.45)}.exitdemo:active{filter:brightness(.9)}';
+  document.head.appendChild(st);
+  const a = document.createElement('a'); a.className = 'exitdemo'; a.href = '../live-demo.html'; a.textContent = '\u2190 Exit live demo'; document.body.appendChild(a);
+} catch (e) {} }
 window.__demoMic = async function(){
   if (micClient.active) { micClient.stop(); if (live.sound) $('#soundBtn').click(); renderMain(); return false; }
   const ok = await micClient.start(); if (ok === false || !micClient.active) return false;
@@ -37,7 +43,7 @@ src = patch(src,
 # the demo always opens on the demo show: whatever a visitor changed or saved last time must not replace it
 src = patch(src, "function loadShow(){ try {", "function loadShow(){ if (window.__DEMO_SHOW) return Object.assign({}, DEFAULT_SHOW, structuredClone(window.__DEMO_SHOW)); try {")
 src = patch(src, "function serverUrl(){\n", "function serverUrl(){\n  if (window.__DEMO_SHOW) return '';   /* website demo: no board */\n")
-src = src.replace("<head>", '<head>\n<script src="demo-show.js"></script>', 1)
+src = src.replace("<head>", '<head>\n<script src="demo-show.js"></script>', 1)   # demo-show.js also switches on the panel's own preview mode
 src = src.replace("<title>BluHour</title>", "<title>BluHour live demo</title>", 1)
 i = src.rindex("</script>")
 src = src[:i] + HOOK + src[i:]
@@ -45,6 +51,7 @@ src = src[:i] + HOOK + src[i:]
 for old, new in (("the UNO Media Carrier", "the controller"), ("UNO Media Carrier", "controller"), ("Media Carrier mic jack", "mic jack"),
                  ("the Media Carrier", "the controller"), ("Media Carrier", "controller")):
     src = src.replace(old, new)
+src = src.replace("Venue name, e.g. The Avenue", "Venue name")   # no example venue names in the public demo
 src = src.replace("Dev" + "olve", "a venue")   # code comments name the first install
 out.write_text(src, encoding="utf-8")
 print("wrote", out, len(src), "bytes")

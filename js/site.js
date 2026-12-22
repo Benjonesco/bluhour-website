@@ -8,10 +8,10 @@
     var wins = Array.prototype.slice.call(flip.querySelectorAll('.win'));
     var n = wins.length;
     var order = wins.slice();          // order[0] is the front window
-    var VISIBLE = 5;                   // windows drawn in the stack
+    var VISIBLE = 7;                   // windows drawn in the stack
     var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var playing = !reduce;
-    var hover = false, busy = false, timer = null;
+    var hover = false, busy = false, timer = null; var since = Date.now();
 
     var elNum = document.getElementById('flipNum');
     var elTotal = document.getElementById('flipTotal');
@@ -89,6 +89,24 @@
       elBlurb.textContent = front.dataset.blurb;
       pips.forEach(function (p, i) { p.setAttribute('aria-selected', i === idx ? 'true' : 'false'); });
       front.classList.add('front');
+      since = Date.now();
+      playClip(front);
+    }
+    /* Some screens have a short clip of the panel in motion. It is fetched the first time its screen comes to the front. */
+    function playClip(front) {
+      wins.forEach(function (w) { var v = w.querySelector('video'); if (v && w !== front) { v.pause(); v.classList.remove('on'); } });
+      if (reduce || !front.dataset.clip) return;
+      var v = front.querySelector('video');
+      if (!v) {
+        v = document.createElement('video');
+        v.muted = true; v.loop = true; v.playsInline = true; v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true');
+        v.preload = 'auto'; v.src = front.dataset.clip;
+        v.addEventListener('playing', function () { if (order[0] === front) v.classList.add('on'); });
+        front.appendChild(v);
+      }
+      try { v.currentTime = 0; } catch (e) {}
+      var p = v.play(); if (p && p.catch) p.catch(function () {});
+      if (!v.paused && v.readyState > 2) v.classList.add('on');
     }
     /* Jump: rotate the order with no fly-out, so any window can be picked. */
     function goTo(i) {
@@ -99,8 +117,10 @@
       layout();
     }
 
-    function tick() { if (playing && !hover && !document.hidden) next(); }
-    function startAuto() { clearInterval(timer); timer = setInterval(tick, 6500); }
+    /* Each screen stays for 6.5 seconds, or for the length of its clip when that is longer. */
+    function dwell() { var f = order[0]; return Math.max(6500, (parseFloat(f.dataset.len) || 0) * 1000 + 400); }
+    function tick() { if (playing && !hover && !document.hidden && Date.now() - since >= dwell()) next(); }
+    function startAuto() { clearInterval(timer); since = Date.now(); timer = setInterval(tick, 250); }
     function stopAuto() { playing = false; btnPlay.setAttribute('aria-pressed', 'false'); btnPlay.setAttribute('aria-label', 'Play the slideshow'); }
     btnPlay.addEventListener('click', function () {
       playing = !playing;
@@ -167,6 +187,17 @@
           }, function () { mic.disabled = false; });
         });
       });
+      /* The phone remote beside it is the real remote page; it finds the panel by itself and drives it. */
+      var screen = document.getElementById('phoneScreen');
+      if (screen) {
+        var ph = document.createElement('iframe');
+        ph.src = 'demo/phone.html?preview=1';
+        ph.title = 'BluHour phone remote, connected to the demo panel';
+        var fitPh = function () { ph.style.transform = 'scale(' + (screen.clientWidth / 390) + ')'; };
+        ph.addEventListener('load', function () { var im = screen.querySelector('img'); if (im) im.style.visibility = 'hidden'; var n = document.getElementById('phoneNote'); if (n) n.hidden = false; });
+        screen.appendChild(ph); fitPh();
+        if (window.ResizeObserver) new ResizeObserver(fitPh).observe(screen); else window.addEventListener('resize', fitPh);
+      }
       load.textContent = 'Loading…';
       load.disabled = true;
     });

@@ -34,7 +34,7 @@ python3 tools/make_demo.py path/to/bluhour-vX.YY.html
 
 ## Things to change before going live
 
-- Contact addresses (info@, sales@, support@bluhourdmx.com) are on `contact.html`.
+- Contact addresses (info@, sales@, support@bluhourdmx.com) are on `contact.html`; troubleshooting is on `support.html`.
 
 ## Updating the site when the software changes
 

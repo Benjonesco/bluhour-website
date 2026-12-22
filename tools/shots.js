@@ -20,7 +20,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
   await p.evaluateOnNewDocument(() => { try { localStorage.setItem('brio.homeMode', 'live'); } catch (e) {} window.__DEMO_NO_START = true; });   // the script picks its own looks
   await p.goto(`http://127.0.0.1:${srv.address().port}/demo/index.html`, { waitUntil: 'domcontentloaded' });
   await sleep(3000);
-  await p.addStyleTag({ content: '.stagehint{visibility:hidden}' });   // drag hint and capture frame rate
+  await p.addStyleTag({ content: '.stagehint,.autowarn{visibility:hidden}.exitdemo{display:none!important}' });   // drag hint and capture frame rate
   const tap = async t => {
     const ok = await p.evaluate(t => { const e = [...document.querySelectorAll('button,.tile,[role=button],div,span')]
       .filter(b => b.offsetParent !== null).find(b => b.textContent.trim() === t); if (e) e.click(); return !!e; }, t);
@@ -35,6 +35,9 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
   await look('Afterglow'); await sec('stage'); await tap('Sky lounge'); await sleep(7000); await shot('stage-tent'); await crop('tent');
   await look('Peak Hour');
   for (const s of ['design', 'sound', 'faders', 'overrides', 'lab']) { await sec(s); await sleep(1500); await shot(s); }
+  /* the Lab's other two tabs, for the schedule walk-through on the What it does page */
+  const part = n => p.screenshot({ path: path.join(out, `${n}.webp`), type: 'webp', quality: 88, clip: { x: 168, y: 84, width: 1112, height: 624 } });
+  await part('lab-effects'); await tap('Sequences'); await sleep(800); await part('lab-sequences'); await tap('Schedule'); await sleep(1200); await part('lab-schedule');
   /* the patch tutorial on the Getting started page: the four steps of Setup > Patch > Add a light (setup PIN 1234 in the demo show) */
   const press = async t => { await p.evaluate(t => { const e = [...document.querySelectorAll('button')].filter(b => b.offsetParent !== null).find(b => b.textContent.trim().startsWith(t)); if (e) e.click(); }, t); await sleep(1000); };
   const step = async n => { await p.evaluate(() => document.querySelectorAll('#setup *').forEach(e => { if (e.scrollTop) e.scrollTop = 0; })); await sleep(300);
@@ -44,5 +47,5 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
   await press('+ Add a light'); await p.type('#setup input[placeholder^="Search brand"]', 'sharpy'); await sleep(900);
   await p.evaluate(() => document.querySelectorAll('#setup button.fx')[1].click()); await sleep(1500); await step(1);
   await press('Next:'); await step(2); await press('Next:'); await step(3); await press('Next:'); await step(4);
-  await b.close(); srv.close(); console.log('wrote 14 images to', out);
+  await b.close(); srv.close(); console.log('wrote 17 images to', out);
 })();
