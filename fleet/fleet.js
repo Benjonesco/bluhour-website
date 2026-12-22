@@ -618,6 +618,19 @@
       ["Build installed", u.on_disk], ["Waiting to install", (u.staged || []).map(function (x) { return x.build; }).join(", ")], ["Latest release", u.latest_release],
       ["Last update event", u.last], ["Reported", st.time]]));
   }
+  function engineLoad(t) {                     // 100% is where the lights drop below 40 updates a second
+    var e = t.engine || {}, pct = t.load_pct != null ? Number(t.load_pct) : (t.frame_ms != null ? Math.round(t.frame_ms / 18.75 * 100) : null);
+    if (pct == null || isNaN(pct)) return null;
+    var parts = [pct + "%"], once = e.at_once || {};
+    if (e.lights != null) parts.push(Number(e.lights).toLocaleString() + " lights" + (e.channels != null ? ", " + Number(e.channels).toLocaleString() + " channels" : "") + (e.universes != null ? " on " + e.universes + " universes" : ""));
+    if (e.fps != null) parts.push(e.fps + " updates a second");
+    var warn = [];
+    if (pct > 100) warn.push("over 100%: the lights still run, at fewer than 40 updates a second");
+    if (once.errors > 0) warn.push("fast path errors: " + once.errors + (once.last_error ? " (" + once.last_error + ")" : ""));
+    if (once.off === true) warn.push("fast path is off");
+    return h("div", { id: "engineload" }, parts.join(" · "), h("div", { class: "bar" + (pct > 100 ? " bad" : pct > 80 ? " warn" : "") }, h("i", { width: Math.min(100, pct) + "%" })),
+      warn.length ? h("div", { class: "err" }, warn.join("; ")) : null);
+  }
   function healthTab(b) {
     var st = b.st, a = st.app || {}, i = a.info || {}, t = a.timing || {}, y = st.system || {}, hw = st.hardware || {}, d = y.disk || {}, ip = st.remote_login;
     var scheme = i.tls ? "https" : "http";
@@ -625,6 +638,7 @@
       h("section", { class: "card" }, h("h2", null, "Lighting"), dl([
         ["Build", a.build], ["App", a.answering ? "answering, up " + span(i.uptime_s) : "NOT ANSWERING"], ["Lights patched", a.lights],
         ["DMX", i.link ? i.link : (i.mcu === false ? "DMX chip not answering" : "connected")], ["DMX chip", i.mcu_uptime != null ? "up " + span(i.mcu_uptime) + ", restarted " + (i.mcu_restarts || 0) + " times" : null],
+        ["Engine load", engineLoad(t)],
         ["Frame rate", t.fps != null ? t.fps + " per second, " + t.frame_ms + " ms a frame" : null], ["Late frames", t.late_frames], ["Send errors", i.send_errors ? i.send_errors + " (" + (i.last_send_error || "") + ")" : 0],
         ["Engine restarts", i.watchdog_restarts], ["Screens connected", i.panels], ["Universes", (i.universes || []).map(function (u) { return u.name || u.id; }).join(", ")],
         ["Secure mode", i.tls ? "on" : "off"], ["Certificate", i.cert ? [i.cert.state, i.cert.name, i.cert.expires, i.cert.error].filter(Boolean).join(", ") : null]])),
