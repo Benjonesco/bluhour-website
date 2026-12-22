@@ -3,7 +3,7 @@
    is typed in once and kept in this browser only. */
 (function () {
   'use strict';
-  var SERVICE = '';   /* the news service's address, the same one as NEWS_URL in js/site.js */
+  var SERVICE = 'https://bluhour-news.ben-4b5.workers.dev';   /* the news service's address, the same one as NEWS_URL in js/site.js */
   var M = window.BluHourMail, $ = function (id) { return document.getElementById(id); };
   var FIELDS = ['subject', 'preview', 'eyebrow', 'headline', 'body', 'offerBig', 'offerSmall', 'offerCode', 'offerEnds', 'bulletsTitle', 'bullets', 'btnLabel', 'btnUrl', 'note'];
   var TOPIC_NAMES = { products: 'New products', sales: 'Sales and offers', updates: 'Software updates' };
@@ -13,7 +13,7 @@
   var saved = {};
   try { saved = JSON.parse(store('bh-mail') || '{}') || {}; } catch (e) { saved = {}; }
   var state = { type: saved.type && M.TYPES[saved.type] ? saved.type : 'product', drafts: saved.drafts || {}, address: saved.address || '', testTo: saved.testTo || '' };
-  var counts = {}, campaign = null, key = store('bh-mail-key') || '';
+  var counts = {}, campaign = null, confirmSaved = null, key = store('bh-mail-key') || '';
 
   function fresh(type) { var t = M.TYPES[type], d = { type: type, topics: t.topics.slice(), hero: t.hero }; FIELDS.forEach(function (f) { d[f] = t[f] || ''; }); return d; }
   function draft() { if (!state.drafts[state.type]) state.drafts[state.type] = fresh(state.type); return state.drafts[state.type]; }
@@ -70,7 +70,8 @@
     todo.forEach(function (t) { var li = document.createElement('li'); li.textContent = t; $('todo').appendChild(li); });
     var isConfirm = state.type === 'confirm';
     $('confirmHelp').hidden = !isConfirm; $('blast').hidden = isConfirm;
-    ['draft', 'test', 'go'].forEach(function (id) { $(id).disabled = todo.length > 0; });
+    ['draft', 'test', 'go', 'confirmSave'].forEach(function (id) { $(id).disabled = todo.length > 0; });
+    $('confirmState').textContent = confirmSaved === null ? '' : confirmSaved ? 'One is saved now.' : 'None is saved yet, so the sign-up form cannot work until you save this.';
   }
   $('vDesk').addEventListener('click', function () { size(false); });
   $('vPhone').addEventListener('click', function () { size(true); });
@@ -113,6 +114,7 @@
     call('/admin/lists').then(function (j) {
       store('bh-mail-key', key); counts = {};
       j.lists.forEach(function (l) { counts[l.topic] = l.subscribers; });
+      confirmSaved = !!j.confirm; render();
       $('locked').hidden = true; $('open').hidden = false; topics(); if (!quiet) say('Unlocked.', 'ok');
     }, function (e) { if (!quiet) say(e.message, 'bad'); });
   }
@@ -126,8 +128,13 @@
     return call('/admin/draft', { id: campaign || undefined, name: M.TYPES[d.type].label + ': ' + d.subject, subject: d.subject, previewText: d.preview, html: html(), topics: d.topics })
       .then(function (j) { campaign = j.id; return j.id; });
   }
-  function busy(on) { ['draft', 'test', 'go'].forEach(function (id) { $(id).disabled = on || M.problems(data()).length > 0; }); }
+  function busy(on) { ['draft', 'test', 'go', 'confirmSave'].forEach(function (id) { $(id).disabled = on || M.problems(data()).length > 0; }); }
   function run(work, done) { busy(true); say('Working…'); work().then(function (x) { busy(false); say(done(x), 'ok'); }, function (e) { busy(false); say(e.message, 'bad'); }); }
+  $('confirmSave').addEventListener('click', function () {
+    var d = data();
+    run(function () { return call('/admin/confirm', { subject: d.subject, html: html() }); }, function () { confirmSaved = true; render(); return 'Saved. New sign-ups get this email.'; });
+  });
+  $('lock2').addEventListener('click', function () { $('lock').click(); });
   $('draft').addEventListener('click', function () { run(saveDraft, function () { return 'Saved in Brevo as a draft. Nothing has been sent.'; }); });
   $('test').addEventListener('click', function () {
     var to = $('testTo').value.trim();

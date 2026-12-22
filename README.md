@@ -76,8 +76,8 @@ addresses are on common ad-block lists. The sign-up form and the composer talk t
 service, a Cloudflare Worker in `tools/news-worker/`, which holds the Brevo key as a secret.
 
 - **Sign-up form**: a band above the footer on every page and `subscribe.html`. People pick topics
-  (new products, sales and offers, software updates), then confirm through an email from Brevo. The band
-  stays hidden until `NEWS_URL` in `js/site.js` holds the service's address.
+  (new products, sales and offers, software updates), then confirm through an email from Brevo. `NEWS_URL`
+  in `js/site.js` is the service's address. With it empty the band stays hidden.
 - **Composer**: `mail/` (bluhourdmx.com/mail/). Pick a kind of email, fill in the words, choose a picture,
   and see it as it will arrive. With the mail password it saves the email to Brevo, sends a test, and sends
   to the chosen topics. Without it, Copy the HTML and paste it into a Brevo campaign's code editor. Set
@@ -89,11 +89,11 @@ service, a Cloudflare Worker in `tools/news-worker/`, which holds the Brevo key 
 Setting up the service once:
 
 1. In Brevo make three lists (New products, Sales and offers, Software updates) and note their numbers.
-2. In the composer choose Confirmation email, copy the HTML, and save it in Brevo as a template tagged
-   `optin`. Note the template's number.
-3. Put the numbers in `tools/news-worker/wrangler.toml` (`LISTS`, `DOI_TEMPLATE`).
-4. From `tools/news-worker/`: `npx wrangler deploy`, then `npx wrangler secret put BREVO_KEY` (a Brevo API
+2. Put the numbers in `tools/news-worker/wrangler.toml` (`LISTS`).
+3. From `tools/news-worker/`: `npx wrangler deploy`, then `npx wrangler secret put BREVO_KEY` (a Brevo API
    key) and `npx wrangler secret put ADMIN_KEY` (a long random password, which is the composer's mail password).
-5. Put the Worker's address in `js/site.js` and `mail/mail.js`, raise the `?v=` numbers, commit and push.
+4. Put the Worker's address in `js/site.js` and `mail/mail.js`, raise the `?v=` numbers, commit and push.
+5. In the composer, unlock with the mail password, choose Confirmation email and press Save as the
+   confirmation email. Sign-up answers "not ready" until this is done.
 
 `node tools/news-worker/test_worker.mjs` checks the service without touching Brevo.

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src https://*.workers.dev; frame-src 'self' about: blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src https://bluhour-news.ben-4b5.workers.dev; frame-src 'self' about: blob:; base-uri 'none'; form-action 'none'">
 <title>BluHour Mail</title>
 <meta name="theme-color" content="#0B1A2B">
 <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
@@ -83,7 +83,8 @@
       </div>
       <div id="open" hidden>
         <h2>Send it</h2>
-        <div id="confirmHelp" hidden><p>This is the email people get right after signing up. Save it once as a template in Brevo: copy the HTML, then in Brevo open Campaigns, Templates, New template, paste it in the code editor and tag it <b>optin</b>.</p></div>
+        <div id="confirmHelp" hidden><p>This is the email people get right after signing up, with the button that confirms their address. Save it once, and again whenever you change it. <span id="confirmState"></span></p>
+          <div class="row"><button class="btn gold" id="confirmSave" type="button">Save as the confirmation email</button><button class="btn quiet" id="lock2" type="button">Lock</button></div></div>
         <div id="blast">
           <fieldset class="to"><legend>Send to people who chose</legend><div id="topics"></div></fieldset>
           <div class="row">

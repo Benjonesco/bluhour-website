@@ -8,8 +8,8 @@ compatibility_date = "2026-12-01"
 
 [vars]
 # Each topic on the sign-up form and the number of its list in Brevo (Contacts, Lists, the # column).
-LISTS = "products:0,sales:0,updates:0"
-# The number of the double opt-in confirmation template in Brevo (Campaigns, Templates).
+LISTS = "products:3,sales:5,updates:4"
+# 0 uses the confirmation email saved from the composer. A number forces that Brevo template instead.
 DOI_TEMPLATE = "0"
 CONFIRMED_URL = "https://bluhourdmx.com/subscribe.html?confirmed=1"
 SENDER_NAME = "BluHour"

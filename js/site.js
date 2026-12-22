@@ -208,7 +208,7 @@
      The list lives at Brevo, but the form never talks to Brevo: its form addresses are on common
      ad-block lists. It posts to the BluHour news service instead (tools/news-worker), which holds the
      Brevo key. Put the service's address here once it is deployed. While it is empty the band stays hidden. */
-  var NEWS_URL = '';
+  var NEWS_URL = 'https://bluhour-news.ben-4b5.workers.dev';
   var MAILTO = '<a href="mailto:info@bluhourdmx.com?subject=Subscribe">info@bluhourdmx.com</a>';
   Array.prototype.forEach.call(document.querySelectorAll('form[data-subscribe]'), function (form) {
     var band = form.closest('.news');

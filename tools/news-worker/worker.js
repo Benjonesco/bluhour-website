@@ -13,10 +13,12 @@
 //   POST /admin/draft   {id?, name, subject, previewText, html, topics}        -> {ok, id}
 //   POST /admin/test    {id, to:["me@example.com"]}                            -> {ok}
 //   POST /admin/send    {id, confirm:"SEND"}                                   -> {ok}
+//   POST /admin/confirm {subject, html}     saves the confirmation email       -> {ok, id}
 //
 // Settings (wrangler.toml [vars] and secrets):
 //   LISTS           topic:list id pairs, such as  products:3,sales:4,updates:5
-//   DOI_TEMPLATE    id of the confirmation email template in Brevo
+//   DOI_TEMPLATE    optional: id of the confirmation email template in Brevo. Left at 0, the
+//                   Worker uses the template the composer saved, which is named "BluHour confirmation".
 //   CONFIRMED_URL   where the confirmation link lands
 //   SENDER_NAME, SENDER_EMAIL   who the campaigns come from (a sender verified in Brevo)
 //   ORIGINS         comma-separated sites allowed to call this from a browser
@@ -70,6 +72,20 @@ async function brevo(env, method, path, body) {
   return { ok: r.ok, status: r.status, data };
 }
 
+// The confirmation email is a Brevo template. The composer saves it under this name, and the
+// Worker finds it by that name, so nobody has to copy a template number into the settings.
+const CONFIRM_NAME = "BluHour confirmation";
+let confirmId = 0;
+async function confirmTemplate(env, again) {
+  const fixed = Number(env.DOI_TEMPLATE || 0);
+  if (fixed) return fixed;
+  if (confirmId && !again) return confirmId;
+  const r = await brevo(env, "GET", "/smtp/templates?templateStatus=true&limit=100&offset=0");
+  const t = r.ok && (r.data.templates || []).find((x) => x.name === CONFIRM_NAME);
+  confirmId = t ? t.id : 0;
+  return confirmId;
+}
+
 async function limited(env, key) {
   if (!env.LIMIT) return false;
   try { return !(await env.LIMIT.limit({ key })).success; } catch (e) { return false; }
@@ -87,10 +103,12 @@ async function subscribe(request, env) {
   if (!ids.length) return [400, { ok: false, error: "topics" }];
   const ip = request.headers.get("cf-connecting-ip") || "?";
   if (await limited(env, "sub:" + ip)) return [429, { ok: false, error: "slow down" }];
+  const templateId = await confirmTemplate(env);
+  if (!templateId) return [503, { ok: false, error: "not ready" }];
   const r = await brevo(env, "POST", "/contacts/doubleOptinConfirmation", {
     email,
     includeListIds: ids,
-    templateId: Number(env.DOI_TEMPLATE),
+    templateId,
     redirectionUrl: env.CONFIRMED_URL,
   });
   if (r.ok) return [200, { ok: true }];
@@ -116,6 +134,7 @@ async function admin(request, env, path) {
     return [200, {
       ok: true,
       sender: { name: env.SENDER_NAME, email: env.SENDER_EMAIL },
+      confirm: (await confirmTemplate(env, true)) || null,
       lists: Object.entries(lists).map(([topic, id]) => {
         const l = byId.get(id) || {};
         return { topic, id, name: l.name || null, subscribers: l.uniqueSubscribers ?? l.totalSubscribers ?? null };
@@ -147,6 +166,17 @@ async function admin(request, env, path) {
     };
     if (b.id) return pass(await brevo(env, "PUT", "/emailCampaigns/" + Number(b.id), campaign), { id: Number(b.id) });
     const r = await brevo(env, "POST", "/emailCampaigns", campaign);
+    return pass(r, { id: r.data.id });
+  }
+  if (path === "/admin/confirm") {
+    const html = String(b.html || ""), subject = String(b.subject || "").trim();
+    if (!subject) return [400, { ok: false, error: "The email needs a subject line." }];
+    if (!/\{\{\s*params\.DOIurl\s*\}\}/.test(html)) return [400, { ok: false, error: "The confirmation email has no confirm button." }];
+    const template = { templateName: CONFIRM_NAME, subject, htmlContent: html, sender: { name: env.SENDER_NAME, email: env.SENDER_EMAIL }, replyTo: env.SENDER_EMAIL, tag: "optin", isActive: true };
+    const id = await confirmTemplate(env, true);
+    if (id) return pass(await brevo(env, "PUT", "/smtp/templates/" + id, template), { id });
+    const r = await brevo(env, "POST", "/smtp/templates", template);
+    if (r.ok) confirmId = r.data.id;
     return pass(r, { id: r.data.id });
   }
   if (path === "/admin/test") {
