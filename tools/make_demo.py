@@ -5,7 +5,7 @@
 
 Two small patches make the panel a self-contained demo:
   0. build the show first with tools/make_show.py
-  1. it loads demo/demo-show.js and uses that show when the browser has none saved
+  1. it loads demo/demo-show.js and always opens on that show, whatever a visitor saved in their browser last time
   2. it never looks for a board, so it shows "Preview only" instead of "Not connected"
   3. it exposes window.__demoMic() so the website's "Use my microphone" button can start sound-reactive mode
 Each patch is matched on exact text and the script stops if the text is not found.
@@ -33,7 +33,9 @@ def patch(text, old, new):
 
 src = patch(src,
     "if (s && s.version) return Object.assign({}, DEFAULT_SHOW, s); } catch(e){} return structuredClone(DEFAULT_SHOW); }",
-    "if (s && s.version) return Object.assign({}, DEFAULT_SHOW, s); } catch(e){} if (window.__DEMO_SHOW) return Object.assign({}, DEFAULT_SHOW, structuredClone(window.__DEMO_SHOW)); return structuredClone(DEFAULT_SHOW); }")
+    "if (s && s.version) return Object.assign({}, DEFAULT_SHOW, s); } catch(e){} return structuredClone(DEFAULT_SHOW); }")
+# the demo always opens on the demo show: whatever a visitor changed or saved last time must not replace it
+src = patch(src, "function loadShow(){ try {", "function loadShow(){ if (window.__DEMO_SHOW) return Object.assign({}, DEFAULT_SHOW, structuredClone(window.__DEMO_SHOW)); try {")
 src = patch(src, "function serverUrl(){\n", "function serverUrl(){\n  if (window.__DEMO_SHOW) return '';   /* website demo: no board */\n")
 src = src.replace("<head>", '<head>\n<script src="demo-show.js"></script>', 1)
 src = src.replace("<title>BluHour</title>", "<title>BluHour live demo</title>", 1)

@@ -278,3 +278,30 @@ a.card-link:hover{border-color:#35608F;transform:translateY(-3px)}
 @media (max-width:900px){.demo-stage{grid-template-columns:1fr}.demo-phone{flex-direction:row;align-items:center}.demo-phone .phone{flex:none;width:min(42%,200px)}}
 /* phones: screen names on their own row, clear of the buttons */
 @media (max-width:700px){.flip-controls{flex-wrap:wrap}.flip-pips{flex-basis:100%;order:2;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent);padding-right:24px}.flip-btns{margin-left:auto}}
+
+/* ── Color and music theory section ── */
+.theory-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.theory .card{background:linear-gradient(180deg,#12305A,var(--navy) 75%);border-color:#2A5288}
+.theory .tag{color:var(--gold)}
+.harm{list-style:none;margin:22px 0 0;padding:0;display:grid;gap:9px;font:500 13px/1 var(--mono,ui-monospace,monospace);color:#C3D1E6}
+.harm li{display:flex;align-items:center;gap:14px}
+.harm .sw{display:flex;gap:5px;flex:0 0 132px}
+.harm .sw i{flex:1;height:22px;border-radius:6px;box-shadow:0 0 18px -4px currentColor,inset 0 0 0 1px rgba(255,255,255,.18)}
+.song{display:flex;gap:4px;margin:22px 0 0}
+.song span{min-width:0;padding:12px 10px;border-radius:10px;display:flex;flex-direction:column;gap:4px;overflow:hidden}
+.song b{font:700 13px/1.1 var(--display);color:#fff;white-space:nowrap}
+.song small{font-size:11px;line-height:1.2;color:rgba(255,255,255,.75);white-space:nowrap}
+.song .g{background:linear-gradient(135deg,#2456C8,#3F7DFF)}
+.song .b{background:linear-gradient(135deg,#1B2F55,#2A4A80)}
+.song .u{background:linear-gradient(135deg,#6A3BD6,#C23FD0)}
+.song .d{background:linear-gradient(135deg,#F0A020,#FF5A3C)}
+.ticks{list-style:none;margin:22px 0 0;padding:0;display:grid;gap:10px;font-size:14.5px;line-height:1.5;color:#C3D1E6}
+.ticks li{padding-left:18px;position:relative}
+.ticks li::before{content:"";position:absolute;left:0;top:.6em;width:7px;height:7px;border-radius:50%;background:var(--gold)}
+.ticks b{color:var(--text)}
+.theory-more{margin:26px 0 0}
+@media (max-width:820px){.theory-grid{grid-template-columns:1fr}}
+@media (max-width:520px){.song small{display:none}.song span{padding:10px 7px}.song b{font-size:11.5px}}
+.shot{margin:22px 0 0}.shot img{display:block;width:100%;height:auto;border-radius:12px;border:1px solid #2A5288}
+.shot figcaption{margin-top:8px;font-size:13px;color:#9FB2CF}
+@media (max-width:520px){.song{flex-wrap:wrap}.song span{flex:1 1 calc(50% - 4px)!important}}
