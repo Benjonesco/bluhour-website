@@ -161,6 +161,28 @@
     loginView();
   }
 
+  // ---------------------------------------------------------------- the setup, as a file or a link
+  // The saved setup is already encrypted with the passphrase, so it can be carried to another browser as it is.
+  function setupText() {
+    var v = JSON.parse(localStorage.getItem(VAULT));
+    return JSON.stringify({ bluhour: "units-setup", salt: v.salt, iv: v.iv, data: v.data });
+  }
+  function takeSetup(t) {
+    var v = null; try { v = JSON.parse(t); } catch (e) { v = null; }
+    if (!v || v.bluhour !== "units-setup" || [v.salt, v.iv, v.data].some(function (x) { return typeof x !== "string" || !/^[A-Za-z0-9+/=]+$/.test(x); })) return false;
+    localStorage.setItem(VAULT, JSON.stringify({ salt: v.salt, iv: v.iv, data: v.data }));
+    return true;
+  }
+  function setupLink() { return location.origin + location.pathname + "#setup=" + b64(utf8(setupText())).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+  function takeLink() {                        // a setup link: the part after # never leaves the browser
+    var m = /^#setup=([A-Za-z0-9_-]+)$/.exec(location.hash);
+    if (!m) return "";
+    history.replaceState(null, "", location.pathname);
+    var ok = false; try { ok = takeSetup(new TextDecoder().decode(unb64(m[1]))); } catch (e) { ok = false; }
+    if (ok) sessionStorage.removeItem(SESSION);
+    return ok ? "Setup loaded from the link. Type your passphrase to open the page." : "That setup link is damaged. Copy it again from the page.";
+  }
+
   // ---------------------------------------------------------------- log in
   function loginView(msg) {
     var has = !!localStorage.getItem(VAULT), err = h("p", { class: "err", role: "alert" }, msg || "");
@@ -213,7 +235,15 @@
       h("label", null, "Source repository", src),
       h("label", null, "Passphrase", pass, h("span", { class: "hint" }, "Use the same passphrase on every device: it also makes the key that signs commands to your units. It is never stored or sent.")),
       h("label", null, "Passphrase again", pass2), err,
-      h("div", { class: "row" }, go)));
+      h("div", { class: "row" }, go),
+      h("label", null, "Or use a setup file saved from another browser", h("input", { type: "file", id: "setupfile", accept: ".json,application/json", on: { change: function (ev) {
+        var f = ev.target.files[0];
+        if (!f) return;
+        f.text().then(function (t) {
+          if (!takeSetup(t)) throw new Error("That is not a BluHour setup file.");
+          loginView();
+        }).catch(function (e) { err.textContent = e.message || String(e); });
+      } } }), h("span", { class: "hint" }, "Then only the passphrase is asked for."))));
   }
 
   // ---------------------------------------------------------------- what state is a unit in
@@ -271,7 +301,20 @@
       releasesCard(),
       h("section", { class: "card" }, h("h2", null, "Owner key"),
         h("p", { class: "sub" }, "A unit takes commands from this page only when this line is in its settings file, /etc/bluhour/remote.conf. Until then the page can only show what the unit reports."),
-        h("pre", { id: "ownerkey" }, "ADMIN_KEY=" + S.pub)));
+        h("pre", { id: "ownerkey" }, "ADMIN_KEY=" + S.pub)),
+      localStorage.getItem(VAULT) ? h("section", { class: "card" }, h("h2", null, "Setup file"),
+        h("p", { class: "sub" }, "Saves this browser's setup (the token and repository names) as one file, encrypted with your passphrase. On a new browser, or after this one's data is cleared, choose the file on the setup screen and type the passphrase. Without the passphrase the file is no use to anyone; keep it somewhere private all the same."),
+        h("div", { class: "row" }, h("button", { class: "btn", id: "savesetup", on: { click: function () {
+          var a = h("a", { href: URL.createObjectURL(new Blob([setupText() + "\n"], { type: "application/json" })), download: "bluhour-units-setup.json" });
+          document.body.appendChild(a); a.click(); a.remove();
+        } } }, "Save setup file"),
+          h("button", { class: "btn", id: "copysetup", on: { click: function () {
+            var link = setupLink(), box = document.getElementById("setuplink");
+            box.hidden = false; box.value = link; box.select();
+            (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () { toast("Setup link copied. Open it on the other device."); }, function () { toast("Copy the link from the box."); });
+          } } }, "Copy setup link")),
+        h("input", { type: "text", id: "setuplink", readonly: true, hidden: true, "aria-label": "Setup link" }),
+        h("p", { class: "sub" }, "For a phone: send yourself the link (AirDrop, Notes, a message to yourself) and open it there, or save the file to iCloud Drive and choose it on the phone's setup screen.")) : null);
   }
   function ownerWarning() {
     if (!S.ownerKey || S.ownerKey === S.pub) return null;
@@ -540,9 +583,11 @@
   ["pointerdown", "keydown"].forEach(function (ev) { document.addEventListener(ev, function () { S.lastTouch = Date.now(); }, true); });
   document.getElementById("lock").addEventListener("click", lock);
 
+  var fromLink = takeLink();
   var saved = null;
   try { saved = JSON.parse(sessionStorage.getItem(SESSION)); } catch (e) { saved = null; }
-  if (saved && saved.token && Date.now() - saved.at < IDLE_LOCK_MIN * 60000) {
+  if (fromLink) loginView(fromLink);
+  else if (saved && saved.token && Date.now() - saved.at < IDLE_LOCK_MIN * 60000) {
     show(h("p", { class: "sub" }, "Opening…"));
     start(saved, unb64(saved.seed)).catch(function (e) { sessionStorage.removeItem(SESSION); S.token = ""; loginView(e.message); });
   } else loginView();
