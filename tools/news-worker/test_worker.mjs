@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import worker, { topicLists, validEmail } from "./worker.js";
 
 const env = { LISTS: "products:3,sales:4,updates:5", DOI_TEMPLATE: "0", CONFIRMED_URL: "https://bluhourdmx.com/subscribe.html?confirmed=1",
-  SENDER_NAME: "BluHour", SENDER_EMAIL: "info@bluhourdmx.com", ORIGINS: "https://bluhourdmx.com", BREVO_KEY: "k", ADMIN_KEY: "x".repeat(32) };
+  SENDER_NAME: "BluHour", SENDER_EMAIL: "info@bluhourdmx.com", ORIGINS: "https://bluhourdmx.com", BREVO_KEY: "k", SEND_PASSWORD: "x".repeat(32) };
 const calls = [];
 let answer = () => new Response("{}", { status: 201 });
 globalThis.fetch = async (url, init) => { calls.push({ url, method: init.method, key: init.headers["api-key"], body: init.body && JSON.parse(init.body) }); return answer(url, init); };
 const call = (path, { method = "POST", body, origin = "https://bluhourdmx.com", key } = {}) =>
   worker.fetch(new Request("https://w.example" + path, { method, body: body && JSON.stringify(body),
     headers: { ...(origin ? { origin } : {}), ...(key ? { authorization: "Bearer " + key } : {}) } }), env);
-const admin = (path, o = {}) => call(path, { key: env.ADMIN_KEY, ...o });
+const admin = (path, o = {}) => call(path, { key: env.SEND_PASSWORD, ...o });
 const html = "<html>" + "x".repeat(300) + "{{ unsubscribe }}</html>";
 
 assert.deepEqual(topicLists(env), { products: 3, sales: 4, updates: 5 });

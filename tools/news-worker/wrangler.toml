@@ -1,7 +1,7 @@
 # BluHour news service. Deploy from this folder with:  npx wrangler deploy
 # Secrets (never in this file):
 #   npx wrangler secret put BREVO_KEY     an API key from Brevo (Settings, SMTP & API, API keys)
-#   npx wrangler secret put ADMIN_KEY     a long random password for the composer, 24 characters or more
+#   npx wrangler secret put SEND_PASSWORD     a long random password for the composer, 24 characters or more
 name = "bluhour-news"
 main = "worker.js"
 compatibility_date = "2026-12-01"

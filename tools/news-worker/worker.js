@@ -8,7 +8,7 @@
 //        Brevo sends its confirmation email; the address joins the lists once the link is clicked.
 //   GET  /              -> "ok"
 //
-// For the composer, with the header  authorization: Bearer <ADMIN_KEY>:
+// For the composer, with the header  authorization: Bearer <SEND_PASSWORD>:
 //   GET  /admin/lists   -> {ok, lists:[{topic, id, name, subscribers}]}
 //   POST /admin/draft   {id?, name, subject, previewText, html, topics}        -> {ok, id}
 //   POST /admin/test    {id, to:["me@example.com"]}                            -> {ok}
@@ -22,7 +22,7 @@
 //   CONFIRMED_URL   where the confirmation link lands
 //   SENDER_NAME, SENDER_EMAIL   who the campaigns come from (a sender verified in Brevo)
 //   ORIGINS         comma-separated sites allowed to call this from a browser
-//   BREVO_KEY, ADMIN_KEY        (secrets)
+//   BREVO_KEY, SEND_PASSWORD        (secrets)
 //   LIMIT           optional rate limit binding, see wrangler.toml
 
 const BREVO = "https://api.brevo.com/v3";
@@ -120,7 +120,7 @@ async function subscribe(request, env) {
 async function admin(request, env, path) {
   const given = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   const ip = request.headers.get("cf-connecting-ip") || "?";
-  if (!env.ADMIN_KEY || env.ADMIN_KEY.length < 24 || !sameString(given, env.ADMIN_KEY)) {
+  if (!env.SEND_PASSWORD || env.SEND_PASSWORD.length < 24 || !sameString(given, env.SEND_PASSWORD)) {
     await limited(env, "adm:" + ip);
     return [401, { ok: false, error: "key" }];
   }

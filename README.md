@@ -91,7 +91,7 @@ Setting up the service once:
 1. In Brevo make three lists (New products, Sales and offers, Software updates) and note their numbers.
 2. Put the numbers in `tools/news-worker/wrangler.toml` (`LISTS`).
 3. From `tools/news-worker/`: `npx wrangler deploy`, then `npx wrangler secret put BREVO_KEY` (a Brevo API
-   key) and `npx wrangler secret put ADMIN_KEY` (a long random password, which is the composer's mail password).
+   key) and `npx wrangler secret put SEND_PASSWORD` (a long random password, which is the composer's mail password).
 4. Put the Worker's address in `js/site.js` and `mail/mail.js`, raise the `?v=` numbers, commit and push.
 5. In the composer, unlock with the mail password, choose Confirmation email and press Save as the
    confirmation email. Sign-up answers "not ready" until this is done.
