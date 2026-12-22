@@ -7,12 +7,22 @@ Two small patches make the panel a self-contained demo:
   0. build the show first with tools/make_show.py
   1. it loads demo/demo-show.js and uses that show when the browser has none saved
   2. it never looks for a board, so it shows "Preview only" instead of "Not connected"
+  3. it exposes window.__demoMic() so the website's "Use my microphone" button can start sound-reactive mode
 Each patch is matched on exact text and the script stops if the text is not found.
 """
 import pathlib, sys
 
 src = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
 out = pathlib.Path(__file__).resolve().parent.parent / "demo" / "index.html"
+
+HOOK = r"""
+/* website demo: the page around the demo can ask it to listen. Audio is analysed in the browser and never leaves it. */
+window.__demoMic = async function(){
+  if (micClient.active) { micClient.stop(); if (live.sound) $('#soundBtn').click(); renderMain(); return false; }
+  const ok = await micClient.start(); if (ok === false || !micClient.active) return false;
+  if (!live.sound) $('#soundBtn').click(); renderMain(); return true;
+};
+"""
 
 def patch(text, old, new):
     if text.count(old) != 1:
@@ -25,6 +35,8 @@ src = patch(src,
 src = patch(src, "function serverUrl(){\n", "function serverUrl(){\n  if (window.__DEMO_SHOW) return '';   /* website demo: no board */\n")
 src = src.replace("<head>", '<head>\n<script src="demo-show.js"></script>', 1)
 src = src.replace("<title>BluHour</title>", "<title>BluHour live demo</title>", 1)
+i = src.rindex("</script>")
+src = src[:i] + HOOK + src[i:]
 src = src.replace("Dev" + "olve", "a venue")   # code comments name the first install
 out.write_text(src, encoding="utf-8")
 print("wrote", out, len(src), "bytes")

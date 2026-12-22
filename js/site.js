@@ -145,14 +145,29 @@
       var f = document.createElement('iframe');
       f.src = 'demo/index.html';
       f.title = 'BluHour live panel demo';
-      f.setAttribute('allow', 'fullscreen');
+      f.setAttribute('allow', 'fullscreen; microphone');
       frame.appendChild(f);
       /* Scale the 1280x800 panel to whatever width the page gives it. */
       var fit = function () { f.style.transform = 'scale(' + (frame.clientWidth / 1280) + ')'; };
       fit();
       if (window.ResizeObserver) new ResizeObserver(fit).observe(frame); else window.addEventListener('resize', fit);
       var poster = document.getElementById('demoPoster');
-      f.addEventListener('load', function () { poster.remove(); });
+      f.addEventListener('load', function () {
+        poster.remove();
+        /* The panel can listen through this device's microphone. Browsers only allow that on https. */
+        var row = document.getElementById('demoMicRow'), mic = document.getElementById('demoMic'), note = document.getElementById('demoMicNote');
+        if (!row || !f.contentWindow || !f.contentWindow.__demoMic || !window.isSecureContext) return;
+        row.hidden = false;
+        mic.addEventListener('click', function () {
+          mic.disabled = true;
+          f.contentWindow.__demoMic().then(function (on) {
+            mic.disabled = false;
+            mic.setAttribute('aria-pressed', on ? 'true' : 'false');
+            mic.textContent = on ? 'Stop listening' : 'Let it hear your music';
+            if (on) note.textContent = 'Listening. Turn the music up, then try the genres on the Sound screen. Nothing is recorded or sent anywhere.';
+          }, function () { mic.disabled = false; });
+        });
+      });
       load.textContent = 'Loading…';
       load.disabled = true;
     });

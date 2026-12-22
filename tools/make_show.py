@@ -26,14 +26,15 @@ CH = {  # fixture id -> (mode, channels)
 }
 
 areas = [
-    {"id": "A1", "name": "Main room", "kind": "room", "w": 18, "d": 22, "h": 6.2, "truss": 5.2, "floor": "tile", "wall": "paint", "x": 0, "y": 0,
+    {"id": "A1", "name": "Main room", "kind": "room", "w": 18, "d": 22, "h": 6.2, "truss": 5.6, "noTruss": True, "floor": "concrete", "wall": "paint", "x": 0, "y": 0,
      "props": [{"kind": "dj", "x": 0.5, "y": 0.07, "face": 1},
                {"kind": "bar", "x": 0.9, "y": 0.6, "len": 10.0, "dir": "y", "back": 1, "led": "M_BAR"}]},
-    {"id": "A2", "name": "Velvet lounge", "kind": "room", "w": 9, "d": 11, "h": 3.4, "truss": 3.2, "floor": "wood", "wall": "brick", "x": 20, "y": 5,
-     "props": [{"kind": "bar", "x": 0.5, "y": 0.12, "len": 5.0, "dir": "x", "back": -1, "led": "L_BAR"}]},
-    {"id": "A3", "name": "Rooftop terrace", "kind": "tent", "w": 12, "d": 14, "h": 3.9, "truss": 3.9, "floor": "deck", "wall": "brick", "x": -14.5, "y": 4,
+    {"id": "A2", "name": "Velvet lounge", "kind": "room", "w": 9, "d": 11, "h": 3.4, "truss": 3.2, "noTruss": True, "floor": "wood", "wall": "brick", "x": 20, "y": 5,
+     "props": [{"kind": "pool", "x": 0.5, "y": 0.62, "dir": "y"},
+               {"kind": "bar", "x": 0.5, "y": 0.12, "len": 5.0, "dir": "x", "back": -1, "led": "L_BAR"}]},
+    {"id": "A3", "name": "Rooftop terrace", "kind": "patio", "w": 12, "d": 14, "h": 3.9, "truss": 3.9, "noTruss": True, "floor": "deck", "wall": "brick", "x": -14.5, "y": 4,
      "fence": [0, 2, 3],
-     "props": [{"kind": "bar", "x": 0.5, "y": 0.86, "len": 7.0, "dir": "x", "back": 1, "frame": True, "led": "T_BAR"}]},
+     "props": [{"kind": "bar", "x": 0.5, "y": 0.86, "len": 7.0, "dir": "x", "back": 1, "led": "T_BAR"}]},
 ]
 
 fixtures, groups, addr = [], {}, {1: 1, 2: 1, 3: 1, 4: 1}
@@ -79,12 +80,10 @@ row("LS", "betopper/lb150", "Lounge spot", "Lounge spots", "A2", [(0.25, 0.4), (
 add("L_BAR", "generic/rgbw-fader", "Lounge bar glow", "Bars", "A2", 0.5, 0.12, 3, strip=True, mount="ceiling")
 
 # ── Rooftop terrace: universe 4 ──
-row("TP", "shehds/led-flat-par-18x18w", "Canopy par", "Terrace canopy", "A3",
-    [(0.05, 0.1), (0.05, 0.3), (0.05, 0.5), (0.05, 0.7), (0.05, 0.9), (0.95, 0.1), (0.95, 0.3), (0.95, 0.5), (0.95, 0.7), (0.95, 0.9)], 4, mount="truss", aim="peak")
-row("TB", "clay-paky/sharpy", "Sky beam", "Terrace beams", "A3", [(0.25, 0.25), (0.5, 0.25), (0.75, 0.25), (0.25, 0.6), (0.5, 0.6), (0.75, 0.6)], 4, mount="truss")
+row("TP", "shehds/led-flat-par-18x18w", "Terrace uplight", "Terrace uplights", "A3",
+    [(0.05, 0.1), (0.05, 0.3), (0.05, 0.5), (0.05, 0.7), (0.05, 0.9), (0.95, 0.1), (0.95, 0.3), (0.95, 0.5), (0.95, 0.7), (0.95, 0.9)], 4, mount="floor")
+row("TB", "clay-paky/sharpy", "Sky beam", "Terrace beams", "A3", [(0.2, 0.06), (0.5, 0.06), (0.8, 0.06), (0.06, 0.45), (0.94, 0.45), (0.5, 0.5)], 4, mount="floor")
 add("T_BAR", "generic/rgbw-fader", "Terrace bar glow", "Bars", "A3", 0.5, 0.86, 4, strip=True)
-add("T_POSTS", "generic/rgbw-fader", "Lamp posts", "Terrace lamps", "A3", 0.5, 0.5, 4,
-    posts=[{"x": x, "y": y} for x in (0.12, 0.88) for y in (0.15, 0.35, 0.55, 0.75)])
 
 def C(r, g, b, w=0): return {"r": r, "g": g, "b": b, "w": w, "a": 0, "uv": 0}
 def look(i, name, chip, color, dim=1.0, pattern="home", speed=0.5, size=0.5, chase="none", rate=0.5, gc=None, gl=None):
@@ -101,11 +100,11 @@ looks = [
     look(2, "Warm Up", "#E8590C", AMBER, dim=0.75, pattern="circle", speed=0.3, size=0.45, chase="wave", rate=0.3,
          gc={"Beams": PINK, "Bee Eyes": C(255, 90, 0), "Lounge": C(255, 120, 40, 60)}),
     look(3, "Afterglow", "#F06595", PINK, pattern="eight", speed=0.45, size=0.6, chase="wave_fb", rate=0.4,
-         gc={"Beams": AMBER, "Spots": VIOLET, "Dance floor": C(255, 40, 120), "Wall uplights": C(255, 110, 0), "Terrace canopy": C(255, 90, 60), "Terrace beams": AMBER}),
+         gc={"Beams": AMBER, "Spots": VIOLET, "Dance floor": C(255, 40, 120), "Wall uplights": C(255, 110, 0), "Terrace uplights": C(255, 90, 60), "Terrace beams": AMBER}),
     look(4, "Peak Hour", "#7048E8", VIOLET, pattern="eight", speed=0.7, size=0.75, chase="wave", rate=0.65,
          gc={"Beams": CYAN, "Bee Eyes": MAG, "Spots": C(255, 255, 255, 255), "Dance floor": MAG, "Wall uplights": C(60, 0, 255), "Terrace beams": MAG}),
     look(5, "Neon", "#12B886", C(0, 255, 160), pattern="sweep", speed=0.6, size=0.7, chase="alternate", rate=0.6,
-         gc={"Beams": MAG, "Bee Eyes": LIME, "Dance floor": CYAN, "Wall uplights": MAG, "Terrace canopy": C(0, 255, 200)}),
+         gc={"Beams": MAG, "Bee Eyes": LIME, "Dance floor": CYAN, "Wall uplights": MAG, "Terrace uplights": C(0, 255, 200)}),
     look(6, "Deep Blue", "#1C7ED6", C(0, 60, 255), pattern="circle", speed=0.35, size=0.6, chase="ripple", rate=0.35,
          gc={"Beams": C(160, 220, 255, 120), "Bee Eyes": CYAN, "Wall uplights": C(0, 0, 255)}),
     look(7, "Inferno", "#E03131", C(255, 20, 0), pattern="sweep", speed=0.75, size=0.7, chase="chase", rate=0.7,

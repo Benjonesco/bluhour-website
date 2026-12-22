@@ -28,11 +28,12 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
   };
   const sec = async s => { await p.evaluate(s => document.querySelector(`button[data-sec="${s}"]`).click(), s); await sleep(1500); };
   const look = async n => { await sec('looks'); await tap('Live'); await tap(n); await tap('Simple'); };
+  const crop = n => p.screenshot({ path: path.join(out, `room-${n}.webp`), type: 'webp', quality: 88, clip: { x: 190, y: 268, width: 1018, height: 380 } });   // the 3D picture alone, for the feature cards
   const shot = n => p.screenshot({ path: path.join(out, `screen-${n}.webp`), type: 'webp', quality: 86 });
   await tap('Peak Hour'); await tap('Figure 8'); await tap('Simple'); await sleep(4000); await shot('home');
-  await sec('stage'); await tap('Main room'); await tap('Show crowd'); await sleep(9000); await shot('stage-inside');
-  await look('Afterglow'); await sec('stage'); await tap('Rooftop terrace'); await sleep(7000); await shot('stage-tent');
+  await sec('stage'); await tap('Main room'); await tap('Show crowd'); await sleep(9000); await shot('stage-inside'); await crop('inside');
+  await look('Afterglow'); await sec('stage'); await tap('Rooftop terrace'); await sleep(7000); await shot('stage-tent'); await crop('tent');
   await look('Peak Hour');
   for (const s of ['design', 'sound', 'faders', 'overrides', 'lab']) { await sec(s); await sleep(1500); await shot(s); }
-  await b.close(); srv.close(); console.log('wrote 8 screenshots to', out);
+  await b.close(); srv.close(); console.log('wrote 10 images to', out);
 })();
