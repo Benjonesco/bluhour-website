@@ -32,9 +32,9 @@ areas = [
     {"id": "A2", "name": "Velvet lounge", "kind": "room", "w": 9, "d": 11, "h": 3.4, "truss": 3.2, "noTruss": True, "floor": "wood", "wall": "brick", "x": 20, "y": 5,
      "props": [{"kind": "pool", "x": 0.5, "y": 0.62, "dir": "y"},
                {"kind": "bar", "x": 0.5, "y": 0.12, "len": 5.0, "dir": "x", "back": -1, "led": "L_BAR"}]},
-    {"id": "A3", "name": "Rooftop terrace", "kind": "patio", "w": 12, "d": 14, "h": 3.9, "truss": 3.9, "noTruss": True, "floor": "deck", "wall": "brick", "x": -14.5, "y": 4,
-     "fence": [0, 2, 3],
-     "props": [{"kind": "bar", "x": 0.5, "y": 0.86, "len": 7.0, "dir": "x", "back": 1, "led": "T_BAR"}]},
+    {"id": "A3", "name": "Sky lounge", "kind": "room", "w": 12, "d": 14, "h": 4.2, "truss": 4.0, "noTruss": True, "floor": "wood", "wall": "paint", "x": -14.5, "y": 4,
+     "props": [{"kind": "glass", "x0": 0.04, "x1": 0.96, "door": 0.5, "doorW": 1.6},
+               {"kind": "bar", "x": 0.5, "y": 0.86, "len": 7.0, "dir": "x", "back": 1, "led": "T_BAR"}]},
 ]
 
 fixtures, groups, addr = [], {}, {1: 1, 2: 1, 3: 1, 4: 1}
@@ -66,8 +66,8 @@ row("ME", "betopper/lm0740d", "Bee eye", "Bee Eyes", "A1",
     [(0.1, 0.3), (0.3, 0.2), (0.7, 0.2), (0.9, 0.3), (0.1, 0.72), (0.3, 0.82), (0.7, 0.82), (0.9, 0.72)], 2, mount="truss")
 row("MP", "rockville/stage-panel-864", "Strobe panel", "Strobe Panels", "A1", [(0.2, 0.04), (0.4, 0.04), (0.6, 0.04), (0.8, 0.04)], 2, mount="ceiling", aim="level")
 row("MD", "betopper/lb150", "Booth spot", "DJ booth", "A1", [(0.38, 0.14), (0.62, 0.14)], 2, mount="ceiling")
-row("MU", "shehds/led-flat-par-18x18w", "Wall uplight", "Wall uplights", "A1",
-    [(0.03, 0.15), (0.03, 0.4), (0.03, 0.65), (0.03, 0.9), (0.97, 0.15), (0.3, 0.98), (0.5, 0.98), (0.7, 0.98)], 2, mount="floor")
+row("MU", "shehds/led-flat-par-18x18w", "Wall wash", "Wall washes", "A1",
+    [(0.03, 0.15), (0.03, 0.4), (0.03, 0.65), (0.03, 0.9), (0.97, 0.15), (0.3, 0.98), (0.5, 0.98), (0.7, 0.98)], 2, mount="ceiling")
 add("M_BAR", "generic/rgbw-fader", "Main bar glow", "Bars", "A1", 0.9, 0.6, 2, strip=True, mount="ceiling")
 add("M_CO2A", "generic/co2-jet-relay", "CO2 left", "", "A1", 0.3, 0.12, 2, atmos={"kind": "co2"}, mount="ceiling")
 add("M_CO2B", "generic/co2-jet-relay", "CO2 right", "", "A1", 0.7, 0.12, 2, atmos={"kind": "co2"}, mount="ceiling")
@@ -79,11 +79,11 @@ row("LW", "generic/led-wash-10ch-drgbw", "Lounge wash", "Lounge", "A2", grid(3, 
 row("LS", "betopper/lb150", "Lounge spot", "Lounge spots", "A2", [(0.25, 0.4), (0.75, 0.4), (0.25, 0.75), (0.75, 0.75)], 3, mount="ceiling")
 add("L_BAR", "generic/rgbw-fader", "Lounge bar glow", "Bars", "A2", 0.5, 0.12, 3, strip=True, mount="ceiling")
 
-# ── Rooftop terrace: universe 4 ──
-row("TP", "shehds/led-flat-par-18x18w", "Terrace uplight", "Terrace uplights", "A3",
-    [(0.05, 0.1), (0.05, 0.3), (0.05, 0.5), (0.05, 0.7), (0.05, 0.9), (0.95, 0.1), (0.95, 0.3), (0.95, 0.5), (0.95, 0.7), (0.95, 0.9)], 4, mount="floor")
-row("TB", "clay-paky/sharpy", "Sky beam", "Terrace beams", "A3", [(0.2, 0.06), (0.5, 0.06), (0.8, 0.06), (0.06, 0.45), (0.94, 0.45), (0.5, 0.5)], 4, mount="floor")
-add("T_BAR", "generic/rgbw-fader", "Terrace bar glow", "Bars", "A3", 0.5, 0.86, 4, strip=True)
+# ── Sky lounge: universe 4 ──
+row("TP", "shehds/led-flat-par-18x18w", "Sky lounge wash", "Sky lounge", "A3",
+    [(0.05, 0.1), (0.05, 0.3), (0.05, 0.5), (0.05, 0.7), (0.05, 0.9), (0.95, 0.1), (0.95, 0.3), (0.95, 0.5), (0.95, 0.7), (0.95, 0.9)], 4, mount="ceiling", aim="down")
+row("TB", "clay-paky/sharpy", "Sky beam", "Sky beams", "A3", [(0.25, 0.25), (0.5, 0.25), (0.75, 0.25), (0.25, 0.6), (0.5, 0.6), (0.75, 0.6)], 4, mount="ceiling")
+add("T_BAR", "generic/rgbw-fader", "Sky bar glow", "Bars", "A3", 0.5, 0.86, 4, strip=True)
 
 def C(r, g, b, w=0): return {"r": r, "g": g, "b": b, "w": w, "a": 0, "uv": 0}
 def look(i, name, chip, color, dim=1.0, pattern="home", speed=0.5, size=0.5, chase="none", rate=0.5, gc=None, gl=None):
@@ -100,22 +100,22 @@ looks = [
     look(2, "Warm Up", "#E8590C", AMBER, dim=0.75, pattern="circle", speed=0.3, size=0.45, chase="wave", rate=0.3,
          gc={"Beams": PINK, "Bee Eyes": C(255, 90, 0), "Lounge": C(255, 120, 40, 60)}),
     look(3, "Afterglow", "#F06595", PINK, pattern="eight", speed=0.45, size=0.6, chase="wave_fb", rate=0.4,
-         gc={"Beams": AMBER, "Spots": VIOLET, "Dance floor": C(255, 40, 120), "Wall uplights": C(255, 110, 0), "Terrace uplights": C(255, 90, 60), "Terrace beams": AMBER}),
+         gc={"Beams": AMBER, "Spots": VIOLET, "Dance floor": C(255, 40, 120), "Wall washes": C(255, 110, 0), "Sky lounge": C(255, 90, 60), "Sky beams": AMBER}),
     look(4, "Peak Hour", "#7048E8", VIOLET, pattern="eight", speed=0.7, size=0.75, chase="wave", rate=0.65,
-         gc={"Beams": CYAN, "Bee Eyes": MAG, "Spots": C(255, 255, 255, 255), "Dance floor": MAG, "Wall uplights": C(60, 0, 255), "Terrace beams": MAG}),
+         gc={"Beams": CYAN, "Bee Eyes": MAG, "Spots": C(255, 255, 255, 255), "Dance floor": MAG, "Wall washes": C(60, 0, 255), "Sky beams": MAG}),
     look(5, "Neon", "#12B886", C(0, 255, 160), pattern="sweep", speed=0.6, size=0.7, chase="alternate", rate=0.6,
-         gc={"Beams": MAG, "Bee Eyes": LIME, "Dance floor": CYAN, "Wall uplights": MAG, "Terrace uplights": C(0, 255, 200)}),
+         gc={"Beams": MAG, "Bee Eyes": LIME, "Dance floor": CYAN, "Wall washes": MAG, "Sky lounge": C(0, 255, 200)}),
     look(6, "Deep Blue", "#1C7ED6", C(0, 60, 255), pattern="circle", speed=0.35, size=0.6, chase="ripple", rate=0.35,
-         gc={"Beams": C(160, 220, 255, 120), "Bee Eyes": CYAN, "Wall uplights": C(0, 0, 255)}),
+         gc={"Beams": C(160, 220, 255, 120), "Bee Eyes": CYAN, "Wall washes": C(0, 0, 255)}),
     look(7, "Inferno", "#E03131", C(255, 20, 0), pattern="sweep", speed=0.75, size=0.7, chase="chase", rate=0.7,
-         gc={"Beams": C(255, 120, 0), "Bee Eyes": C(255, 200, 0), "Wall uplights": C(255, 0, 0)}),
+         gc={"Beams": C(255, 120, 0), "Bee Eyes": C(255, 200, 0), "Wall washes": C(255, 0, 0)}),
     look(8, "Ice", "#66D9E8", C(120, 220, 255, 140), pattern="hollywood", speed=1.2, size=0.8, chase="sparkle", rate=0.6,
-         gc={"Beams": C(255, 255, 255, 255), "Wall uplights": CYAN}),
+         gc={"Beams": C(255, 255, 255, 255), "Wall washes": CYAN}),
     look(9, "Ultraviolet", "#9C36B5", C(170, 0, 255), pattern="random", speed=0.5, size=0.7, chase="pulse", rate=0.5,
          gc={"Beams": C(255, 0, 255), "Bee Eyes": C(90, 0, 255)}),
     look(10, "Disco", "#FCC419", C(255, 200, 0), pattern="circle", speed=0.8, size=0.7, chase="rainbow", rate=0.5),
     look(11, "Lounge Only", "#AE3EC9", C(200, 40, 160), dim=0.7,
-         gl={"Beams": 0, "Spots": 0, "Bee Eyes": 0, "Dance floor": 0.15, "Strobe Panels": 0, "Terrace beams": 0}, gc={"Lounge": C(255, 60, 120, 30), "Bars": AMBER}),
+         gl={"Beams": 0, "Spots": 0, "Bee Eyes": 0, "Dance floor": 0.15, "Strobe Panels": 0, "Sky beams": 0}, gc={"Lounge": C(255, 60, 120, 30), "Bars": AMBER}),
     look(12, "Last Call", "#E8590C", C(255, 140, 40, 80), dim=0.5, gl={"Beams": 0, "Bee Eyes": 0.2}),
     look(13, "Lights Up", "#DEE2E6", C(255, 255, 255, 255), dim=1.0, gl={"Beams": 0, "Strobe Panels": 0}),
 ]
@@ -124,7 +124,7 @@ show = {
     "version": 1, "venue": "Afterglow", "showName": "Saturday night", "pin": "1234", "server": "",
     "fixtures": fixtures,
     "universes": [{"id": i, "name": n, "shield": False, "artnet": {"on": True, "target": f"10.0.0.{20 + i}", "universe": i}, "sacn": {"on": False, "universe": i}}
-                  for i, n in ((1, "Main room A"), (2, "Main room B"), (3, "Velvet lounge"), (4, "Rooftop terrace"))],
+                  for i, n in ((1, "Main room A"), (2, "Main room B"), (3, "Velvet lounge"), (4, "Sky lounge"))],
     "areas": areas,
     "groups": [{"name": k, "uids": v} for k, v in groups.items()],
     "home": {"order": ["preview", "looks", "colors", "effects", "movement", "gobos", "soundcard", "perform", "now", "positions", "strobe"],

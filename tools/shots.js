@@ -32,8 +32,17 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
   const shot = n => p.screenshot({ path: path.join(out, `screen-${n}.webp`), type: 'webp', quality: 86 });
   await tap('Peak Hour'); await tap('Figure 8'); await tap('Simple'); await sleep(4000); await shot('home');
   await sec('stage'); await tap('Main room'); await tap('Show crowd'); await sleep(9000); await shot('stage-inside'); await crop('inside');
-  await look('Afterglow'); await sec('stage'); await tap('Rooftop terrace'); await sleep(7000); await shot('stage-tent'); await crop('tent');
+  await look('Afterglow'); await sec('stage'); await tap('Sky lounge'); await sleep(7000); await shot('stage-tent'); await crop('tent');
   await look('Peak Hour');
   for (const s of ['design', 'sound', 'faders', 'overrides', 'lab']) { await sec(s); await sleep(1500); await shot(s); }
-  await b.close(); srv.close(); console.log('wrote 10 images to', out);
+  /* the patch tutorial on the Getting started page: the four steps of Setup > Patch > Add a light (setup PIN 1234 in the demo show) */
+  const press = async t => { await p.evaluate(t => { const e = [...document.querySelectorAll('button')].filter(b => b.offsetParent !== null).find(b => b.textContent.trim().startsWith(t)); if (e) e.click(); }, t); await sleep(1000); };
+  const step = async n => { await p.evaluate(() => document.querySelectorAll('#setup *').forEach(e => { if (e.scrollTop) e.scrollTop = 0; })); await sleep(300);
+    await p.screenshot({ path: path.join(out, `patch-${n}.webp`), type: 'webp', quality: 88, clip: { x: 222, y: 76, width: 1010, height: 590 } }); };
+  await p.evaluate(() => document.querySelector('button.gear').click()); await sleep(800);
+  for (const d of ['1', '2', '3', '4']) await tap(d);
+  await press('+ Add a light'); await p.type('#setup input[placeholder^="Search brand"]', 'sharpy'); await sleep(900);
+  await p.evaluate(() => document.querySelectorAll('#setup button.fx')[1].click()); await sleep(1500); await step(1);
+  await press('Next:'); await step(2); await press('Next:'); await step(3); await press('Next:'); await step(4);
+  await b.close(); srv.close(); console.log('wrote 14 images to', out);
 })();
