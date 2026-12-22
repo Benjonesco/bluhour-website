@@ -13,6 +13,7 @@
   var S = { token: "", logs: "", src: "", seed: null, key: null, pub: "", login: "", branch: "",
             tree: [], blobs: {}, boards: [], view: "fleet", unit: "", tab: "health", timer: 0, lastTouch: Date.now(),
             ownerKey: null, releases: null, offered: {}, flight: {}, autoUntil: 0, text: {}, busy: {} };
+  var TOPICS = { lights: "Lights not responding", color: "Wrong colors or levels", panel: "Screen slow or stuck", connect: "Cannot connect a phone or tablet", sound: "Sound reactive not working", other: "Something else" };
   var app = document.getElementById("app");
 
   // ---------------------------------------------------------------- small helpers
@@ -106,12 +107,127 @@
       var names = {};
       S.tree.forEach(function (x) { var m = /^boards\/([^/]+)\//.exec(x.path); if (m) names[m[1]] = 1; });
       return Promise.all(Object.keys(names).sort().map(function (n) {
-        return blob("boards/" + n + "/status.json").then(function (txt) {
-          var st = {}; try { st = JSON.parse(txt || "{}"); } catch (e) { /* a half-written file: treated as no report */ }
-          return { name: n, st: st };
+        return Promise.all([blob("boards/" + n + "/status.json"), blob("boards/" + n + "/notes.json")]).then(function (r) {
+          var st = {}; try { st = JSON.parse(r[0] || "{}"); } catch (e) { /* a half-written file: treated as no report */ }
+          return { name: n, st: st, notes: notesDoc(r[1]) };
         });
       }));
     }).then(function (boards) { S.boards = boards; });
+  }
+
+  // ---------------------------------------------------------------- notes and problem reports
+  // boards/<serial>/notes.json is written only by this page: the owner's running notes on a unit, and which problem
+  // reports are dealt with. boards/<serial>/reports/<time>-<id>.json is written only by the unit, one file for each
+  // problem someone reported at a panel. Both stay in the private repository.
+  function notesDoc(txt) {
+    var d = null; try { d = JSON.parse(txt || "{}"); } catch (e) { d = null; }
+    if (!d || typeof d !== "object" || Array.isArray(d)) d = {};
+    return { notes: Array.isArray(d.notes) ? d.notes.filter(function (n) { return n && typeof n.text === "string"; }) : [],
+             closed: d.closed && typeof d.closed === "object" && !Array.isArray(d.closed) ? d.closed : {} };
+  }
+  function reportFiles(name) {                 // [{id, path}], newest first
+    var p = "boards/" + name + "/reports/";
+    return S.tree.filter(function (t) { return t.path.indexOf(p) === 0; }).map(function (t) {
+      var m = /-([0-9a-f]{12})\.json$/.exec(t.path);
+      return m ? { id: m[1], path: t.path } : null;
+    }).filter(Boolean).sort(function (a, b) { return a.path < b.path ? 1 : -1; });
+  }
+  function openReports(b) { return reportFiles(b.name).filter(function (f) { return !b.notes.closed[f.id]; }); }
+  function loadReports(list) {
+    return Promise.all(list.map(function (f) {
+      return blob(f.path).then(function (t) {
+        var d = null; try { d = JSON.parse(t || ""); } catch (e) { d = null; }
+        if (!d || typeof d !== "object") d = { text: "(this report could not be read)" };
+        return { id: f.id, path: f.path, time: String(d.time || ""), topic: String(d.topic || ""), text: String(d.text || ""), name: String(d.name || ""), contact: String(d.contact || ""),
+                 screen: String(d.screen || ""), device: String(d.device || ""), build: String(d.build || ""), health: d.health && typeof d.health === "object" ? d.health : {} };
+      });
+    }));
+  }
+  function saveNotes(b, change, message) {     // read the file as it is now, change it, write it back; once more if someone else wrote meanwhile
+    var path = "boards/" + b.name + "/notes.json";
+    function attempt(again) {
+      return gh("GET", repoPath(path) + "?ref=" + encodeURIComponent(S.branch), { missing: null }).then(function (cur) {
+        var doc = notesDoc(cur && cur.content ? new TextDecoder().decode(unb64(cur.content)) : "");
+        change(doc);
+        doc.notes = doc.notes.slice(-500);
+        var body = { message: message, content: b64(utf8(JSON.stringify(doc, null, 1) + "\n")), branch: S.branch };
+        if (cur && cur.sha) body.sha = cur.sha;
+        return gh("PUT", repoPath(path), { body: body }).then(function () { b.notes = doc; }, function (e) {
+          if (again && (e.status === 409 || e.status === 422)) return attempt(false);
+          throw e;
+        });
+      });
+    }
+    return attempt(true).then(function () { return loadTree(); }).then(function () { render(); });
+  }
+  function stamp(d) { return d && !isNaN(d) ? d.toLocaleString([], { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : ""; }
+  function summary(r) { return r.text || TOPICS[r.topic] || "Problem reported"; }
+  function notesCard(b) {
+    var key = "note:" + b.name, box = h("textarea", { id: "notetext", rows: "3", maxlength: "4000", placeholder: "Add a note: what you found, what you changed, who you spoke to…", "aria-label": "New note" });
+    var addBtn = h("button", { class: "btn gold", id: "noteadd", on: { click: function () {
+      var text = box.value.trim();
+      if (!text) return;
+      addBtn.disabled = true; addBtn.textContent = "Saving…";
+      saveNotes(b, function (doc) { doc.notes.push({ id: crypto.randomUUID(), time: new Date().toISOString(), text: text.slice(0, 4000) }); }, b.name + ": note added")
+        .then(function () { S.text[key] = ""; toast("Note saved."); render(); }, function (e) { addBtn.disabled = false; addBtn.textContent = "Add note"; oops(e); });
+    } } }, "Add note");
+    box.value = S.text[key] || "";
+    box.addEventListener("input", function () { S.text[key] = box.value; });
+    var list = h("div", { class: "tl", id: "timeline" }, h("p", { class: "sub" }, "Loading…"));
+    var files = reportFiles(b.name);
+    loadReports(files.slice(0, 60)).then(function (reps) {
+      var items = b.notes.notes.map(function (n) { return { at: new Date(n.time).getTime() || 0, note: n }; })
+        .concat(reps.map(function (r) { return { at: (when(r.time) || new Date(0)).getTime(), rep: r }; }))
+        .sort(function (x, y) { return y.at - x.at; });
+      list.replaceChildren();
+      if (!items.length) add(list, h("p", { class: "sub" }, "Nothing yet. Notes you add here stay with this unit, newest first, alongside any problem reported from its panel."));
+      items.forEach(function (it) { add(list, it.note ? noteItem(b, it.note) : reportItem(b, it.rep)); });
+      if (files.length > 60) add(list, h("p", { class: "sub" }, "Showing the newest 60 of " + files.length + " reports."));
+    }).catch(oops);
+    return h("section", { class: "card", id: "notes" }, h("h2", null, "Notes and reports"),
+      h("p", { class: "sub" }, "Your running notes on this unit, with every problem reported from its panel. Kept in your private repository; the unit never reads them."),
+      box, h("div", { class: "row" }, addBtn), list);
+  }
+  function noteItem(b, n) {
+    return h("article", { class: "entry", "data-note": n.id || "" },
+      h("div", { class: "row" }, h("span", { class: "pill" }, "Note"), h("span", { class: "sub" }, stamp(new Date(n.time))), h("span", { class: "grow" }),
+        h("button", { class: "btn small quiet", "data-del": "1", on: { click: function () {
+          confirmBox("Delete this note?", n.text.slice(0, 160), "Delete", function () {
+            saveNotes(b, function (doc) { doc.notes = doc.notes.filter(function (x) { return x.id !== n.id; }); }, b.name + ": note deleted").catch(oops);
+          });
+        } } }, "Delete")),
+      h("p", { class: "body" }, n.text));
+  }
+  function reportItem(b, r) {
+    var closed = b.notes.closed[r.id], hl = r.health || {}, alerts = Array.isArray(hl.alerts) ? hl.alerts.map(String) : [];
+    return h("article", { class: "entry report" + (closed ? " done" : ""), "data-report": r.id },
+      h("div", { class: "row" }, h("span", { class: "pill " + (closed ? "ok" : "bad") }, closed ? "Problem report, resolved" : "Problem report"),
+        h("span", { class: "sub" }, stamp(when(r.time)) || r.time), h("span", { class: "grow" }),
+        h("button", { class: "btn small" + (closed ? " quiet" : ""), "data-resolve": r.id, on: { click: function () {
+          saveNotes(b, function (doc) { if (closed) delete doc.closed[r.id]; else doc.closed[r.id] = new Date().toISOString(); }, b.name + ": problem report " + (closed ? "reopened" : "resolved")).catch(oops);
+        } } }, closed ? "Reopen" : "Mark resolved")),
+      TOPICS[r.topic] ? h("p", { class: "topic" }, TOPICS[r.topic]) : null,
+      r.text ? h("p", { class: "body" }, r.text) : null,
+      dl([["From", [r.name, r.contact].filter(Boolean).join(" · ") || "no name left"], ["Build", r.build], ["Screen", [r.screen, r.device].filter(Boolean).join(" · ")],
+          ["Unit at the time", alerts.length ? alerts.join(", ") : (hl.app_answering === false ? "lighting app not answering" : "no faults")],
+          closed ? ["Resolved", stamp(new Date(closed))] : null]));
+  }
+  function openReportsCard() {                 // on the first screen: every report nobody has dealt with yet
+    var all = [];
+    S.boards.forEach(function (b) { openReports(b).forEach(function (f) { all.push({ b: b, f: f }); }); });
+    if (!all.length) return null;
+    all.sort(function (x, y) { return x.f.path.slice(x.f.path.lastIndexOf("/")) < y.f.path.slice(y.f.path.lastIndexOf("/")) ? 1 : -1; });
+    var ul = h("ul", { class: "list", id: "openreports" });
+    loadReports(all.slice(0, 20).map(function (x) { return x.f; })).then(function (reps) {
+      reps.forEach(function (r, i) {
+        var b = all[i].b;
+        add(ul, h("li", { class: "unit", tabindex: "0", "data-unit": b.name, on: { click: function () { openUnit(b.name, "notes"); }, keydown: function (e) { if (e.key === "Enter") openUnit(b.name, "notes"); } } },
+          h("span", null, h("b", { class: "mono" }, b.name), " ", h("span", { class: "sub" }, b.st.venue || ""), h("div", null, summary(r).slice(0, 220))),
+          h("span", { class: "sub" }, ago(when(r.time)))));
+      });
+      if (all.length > 20) add(ul, h("li", null, h("span", { class: "sub" }, "and " + (all.length - 20) + " more")));
+    }).catch(oops);
+    return h("section", { class: "card alertcard" }, h("h2", null, all.length === 1 ? "1 open problem report" : all.length + " open problem reports"), ul);
   }
 
   // ---------------------------------------------------------------- keys
@@ -280,28 +396,32 @@
 
   // ---------------------------------------------------------------- all units
   function fleetView() {
-    var latest = latestBuild(), counts = { ok: 0, warn: 0, bad: 0 };
+    var latest = latestBuild(), counts = { ok: 0, warn: 0, bad: 0 }, openN = 0;
     var rows = S.boards.map(function (b) {
       var s = stateOf(b.st, latest), a = b.st.app || {};
-      counts[s[0]]++;
+      var open = openReports(b).length, nn = b.notes.notes.length;
+      counts[s[0]]++; openN += open;
       return h("tr", { class: "unit", tabindex: "0", "data-unit": b.name, on: { click: function () { openUnit(b.name); }, keydown: function (e) { if (e.key === "Enter") openUnit(b.name); } } },
         h("td", { class: "serial" }, b.name),
         h("td", null, b.st.venue || "-"),
         h("td", null, a.build || (b.st.update || {}).on_disk || "-"),
         h("td", null, h("span", { class: "pill " + s[0] }, s[1])),
         h("td", null, ago(when(b.st.time)), (b.st.session || {}).open ? h("div", { class: "sub" }, "logged on") : null),
+        h("td", null, open ? h("span", { class: "pill bad", "data-open": String(open) }, open + " open") : null, nn ? h("div", { class: "sub" }, nn + (nn === 1 ? " note" : " notes")) : (open ? null : "-")),
         h("td", null, { on: "Ready", off: "Not set up", other: "Other key" }[keyState(b.st)]));
     });
     show(ownerWarning(),
       h("div", { class: "row" }, h("h1", null, "All units"), h("span", { class: "grow" }), h("button", { class: "btn small quiet", on: { click: function () { refresh(true); } } }, "Refresh")),
+      openReportsCard(),
       h("div", { class: "tiles" },
         h("div", { class: "tile" }, h("b", null, S.boards.length), h("span", null, "units")),
         h("div", { class: "tile" }, h("b", null, counts.ok), h("span", null, "running well")),
         h("div", { class: "tile" }, h("b", null, counts.warn), h("span", null, "update waiting")),
         h("div", { class: "tile" }, h("b", null, counts.bad), h("span", null, "need a look")),
+        h("div", { class: "tile" + (openN ? " hot" : "") }, h("b", { id: "opencount" }, openN), h("span", null, "open problem reports")),
         h("div", { class: "tile" }, h("b", null, latest || "-"), h("span", null, "latest build seen"))),
       S.boards.length ? h("section", { class: "card scroll" }, h("table", null,
-        h("thead", null, h("tr", null, ["Serial", "Venue", "Build", "State", "Last report", "Remote control"].map(function (t) { return h("th", null, t); }))),
+        h("thead", null, h("tr", null, ["Serial", "Venue", "Build", "State", "Last report", "Notes and reports", "Remote control"].map(function (t) { return h("th", null, t); }))),
         h("tbody", null, rows)))
         : h("section", { class: "card" }, h("p", null, "No unit has reported yet. A unit appears here after its first report: on the unit, run ", h("span", { class: "mono" }, "sudo bluhour-remote report"), ".")),
       releasesCard(),
@@ -357,7 +477,7 @@
 
   // ---------------------------------------------------------------- one unit
   function unitOf(name) { return S.boards.find(function (b) { return b.name === name; }); }
-  function openUnit(name) { S.view = "unit"; S.unit = name; S.tab = "health"; S.autoUntil = 0; window.scrollTo(0, 0); render(); schedule(); }
+  function openUnit(name, tab) { S.view = "unit"; S.unit = name; S.tab = tab || "health"; S.autoUntil = 0; window.scrollTo(0, 0); render(); schedule(); }
   function files(name, dir) {
     var p = "boards/" + name + "/" + dir + "/";
     return S.tree.filter(function (t) { return t.path.indexOf(p) === 0; }).map(function (t) { return t.path.slice(p.length); }).sort().reverse();
@@ -431,6 +551,9 @@
       h("div", { class: "row" }, h("h1", null, b.name), h("span", { class: "sub" }, st.venue || ""), h("span", { class: "pill " + s[0] }, s[1]), h("span", { class: "grow" }),
         h("span", { class: "sub" }, "Last report " + ago(when(st.time)))),
       ownerWarning()];
+    var nRep = openReports(b).length;
+    if (nRep && S.tab !== "notes") head.push(h("div", { class: "banner bad", id: "openbanner" }, (nRep === 1 ? "1 problem report from this unit is open. " : nRep + " problem reports from this unit are open. "),
+      h("button", { class: "btn small", on: { click: function () { S.tab = "notes"; render(); var n = document.getElementById("notes"); if (n) n.scrollIntoView(); } } }, "Show")));
     if (wait.length) head.push(h("div", { class: "banner info", id: "waiting" }, "Waiting for the unit: " + wait.map(function (c) { return c.cmd; }).join(", ") +
       ". A unit that is not logged on looks for commands every " + every(st) + "; a logged on unit, every few seconds."));
     var last = (((st.commands || {}).results) || []).slice(-1)[0];
@@ -450,21 +573,22 @@
         h("p", null, "Until you log on, this unit sends only its build, whether it is well and whether an update is waiting. Logging on asks it for the full picture: hardware, numbers, logs, and the controls."),
         h("div", { class: "row" }, ask(b, "Log on", "session", "30", { gold: true, disabled: wait.some(function (c) { return c.cmd === "session"; }) }),
           h("span", { class: "sub" }, "The unit picks this up within about " + every(st) + " and stays logged on for 30 minutes.")));
-      return show(head, body, st.detail === "full" && when(st.time) ? [h("p", { class: "sub" }, "As of its last report:"), healthTab(b)] : smallCard(st), historyCard(b));
+      return show(head, S.tab === "notes" ? [notesCard(b), body] : [body, notesCard(b)], st.detail === "full" && when(st.time) ? [h("p", { class: "sub" }, "As of its last report:"), healthTab(b)] : smallCard(st), historyCard(b));
     }
     offer(b);
     // logged on: keep it open while this page is being used, for at most two hours without a click
     if (!S.autoUntil) S.autoUntil = Date.now() + 2 * 3600000;
     if (until && until.getTime() - Date.now() < 8 * 60000 && Date.now() < S.autoUntil && !document.hidden && !wait.some(function (c) { return c.cmd === "session"; }))
       send(b, "session", "30").catch(oops);
-    var tabs = [["health", "Health"], ["control", "Update and restart"], ["diag", "Diagnostics"], ["logs", "Logs"], ["shows", "Shows"], ["history", "History"]];
+    var nOpen = openReports(b).length;
+    var tabs = [["health", "Health"], ["notes", "Notes" + (nOpen ? " (" + nOpen + " open)" : "")], ["control", "Update and restart"], ["diag", "Diagnostics"], ["logs", "Logs"], ["shows", "Shows"], ["history", "History"]];
     show(head,
       h("div", { class: "row" }, h("span", { class: "pill ok", id: "loggedon" }, "Logged on" + (until ? " until " + until.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "")),
         h("span", { class: "grow" }), ask(b, "Log off", "logoff", "", {})),
       h("div", { class: "tabs", role: "tablist" }, tabs.map(function (t) {
         return h("button", { role: "tab", "aria-selected": String(S.tab === t[0]), "data-tab": t[0], on: { click: function () { S.tab = t[0]; render(); } } }, t[1]);
       })),
-      { health: healthTab, control: controlTab, diag: diagTab, logs: logsTab, shows: showsTab, history: historyCard }[S.tab](b));
+      { health: healthTab, notes: notesCard, control: controlTab, diag: diagTab, logs: logsTab, shows: showsTab, history: historyCard }[S.tab](b));
   }
   // After a Check for update sent from this browser comes back with a newer build downloaded, offer to install it; after
   // that install comes back, offer the restart that starts it. Each offer is made once.
@@ -615,7 +739,7 @@
 
   // ---------------------------------------------------------------- refresh loop
   function render() { if (!S.token) return; if (S.view === "unit") unitView(); else fleetView(); }
-  function typing() { var a = document.activeElement; return a && (a.tagName === "INPUT" || a.tagName === "SELECT") && app.contains(a) && (a.type !== "file" ? a.value : a.files.length); }
+  function typing() { var a = document.activeElement; return a && (a.tagName === "INPUT" || a.tagName === "SELECT" || a.tagName === "TEXTAREA") && app.contains(a) && (a.type !== "file" ? a.value : a.files.length); }
   function refresh(manual) {
     return loadTree().then(function () { if (manual || !typing()) render(); schedule(); }).catch(function (e) { oops(e); if (S.token) schedule(60000); });
   }
