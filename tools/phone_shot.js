@@ -3,7 +3,7 @@
    Usage: node tools/phone_shot.js path/to/phone.html   (phone.html is in the app zip of each build, under assets/)
    It feeds the real remote page the demo show, the way the controller would. */
 const puppeteer = require('puppeteer-core'), fs = require('fs'), path = require('path'), http = require('http');
-const root = path.join(__dirname, '..'), page = fs.readFileSync(process.argv[2], 'utf8');
+const root = path.join(__dirname, '..'), page = fs.readFileSync(process.argv[2], 'utf8').replace("k = localStorage.getItem('bluhour.phoneTab') || 'hits';", "k = 'hits';");
 (async () => {
   const b = await puppeteer.launch({executablePath: process.env.CHROME || '/usr/bin/google-chrome', args:['--no-sandbox']});
   const p = await b.newPage(); p.on('pageerror', e=>console.log('ERR', e.message.slice(0,200)));
