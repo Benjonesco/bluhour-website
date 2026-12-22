@@ -137,12 +137,18 @@
     var p = [];
     if (!String(d.subject || '').trim()) p.push('Add a subject line.');
     if (!String(d.headline || '').trim()) p.push('Add a headline.');
-    if (!lines(d.address).length) p.push('Add your postal address. Marketing email must show one.');
     if (d.btnLabel && !safeUrl(d.btnUrl)) p.push('The button needs a link that starts with https://');
     if (d.hero && !heroUrl(d.hero)) p.push('The picture link must start with https://');
     return p;
   }
 
-  var api = { buildEmail: buildEmail, problems: problems, TYPES: TYPES, HEROES: HEROES, ART: ART };
+  /* Things worth a second look before a real send. They never block one. */
+  function reminders(d) {
+    var r = [];
+    if (d.type !== 'confirm' && !lines(d.address).length) r.push('No postal address is set, so this email goes out without one. US law (CAN-SPAM) asks for a postal address on marketing email to subscribers.');
+    return r;
+  }
+
+  var api = { buildEmail: buildEmail, problems: problems, reminders: reminders, TYPES: TYPES, HEROES: HEROES, ART: ART };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BluHourMail = api;
 })(this);

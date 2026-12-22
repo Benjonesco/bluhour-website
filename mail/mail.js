@@ -147,6 +147,7 @@
     var known = (d.topics || []).every(function (t) { return counts[t] != null; });
     var most = known ? (d.topics || []).reduce(function (n, t) { return n + counts[t]; }, 0) : null;
     $('mText').textContent = '"' + d.subject + '" goes to everyone who chose ' + names.join(', ') + (most == null ? '' : ' (up to ' + most + (most === 1 ? ' person' : ' people') + ')') + '. This cannot be undone.';
+    var rem = M.reminders(data()); $('mRemind').textContent = rem.join(' '); $('mRemind').hidden = !rem.length;
     $('mWord').value = ''; $('mYes').disabled = true; $('modal').hidden = false; $('mWord').focus();
   });
   $('mWord').addEventListener('input', function () { $('mYes').disabled = $('mWord').value.trim() !== 'SEND'; });

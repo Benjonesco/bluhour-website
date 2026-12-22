@@ -9,7 +9,7 @@
 <title>BluHour Mail</title>
 <meta name="theme-color" content="#0B1A2B">
 <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="mail.css?v=1">
+<link rel="stylesheet" href="mail.css?v=2">
 </head>
 <body>
 <header class="top">
@@ -57,7 +57,7 @@
       <label data-for="product sale update news">Button link<input id="btnUrl" type="url"></label>
     </div>
     <label data-for="product sale update news">Small print <small>optional</small><input id="note" type="text" maxlength="200"></label>
-    <label>Postal address <small>printed at the bottom of every email, one line each</small><textarea id="address" rows="3"></textarea></label>
+    <label>Postal address <small>optional, printed at the bottom of every email, one line each. Leave it empty and you are reminded before a real send.</small><textarea id="address" rows="3"></textarea></label>
 
     <p class="row"><button class="btn quiet" id="reset" type="button">Start this kind again</button></p>
   </section>
@@ -106,12 +106,13 @@
   <div class="box" role="dialog" aria-modal="true" aria-labelledby="mTitle">
     <h2 id="mTitle">Send this email?</h2>
     <p id="mText"></p>
+    <p id="mRemind" class="remind" hidden></p>
     <label>Type SEND to confirm<input id="mWord" type="text" autocomplete="off"></label>
     <div class="row"><button class="btn quiet" id="mNo" type="button">Cancel</button><button class="btn gold" id="mYes" type="button" disabled>Send now</button></div>
   </div>
 </div>
 <noscript><p class="note">This page needs JavaScript.</p></noscript>
-<script src="email.js?v=1"></script>
-<script src="mail.js?v=1"></script>
+<script src="email.js?v=2"></script>
+<script src="mail.js?v=2"></script>
 </body>
 </html>
