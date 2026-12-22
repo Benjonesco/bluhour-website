@@ -65,6 +65,12 @@
     if (HEROES.some(function (x) { return x.id === h; })) return ART + h + '.jpg';
     return safeUrl(h);
   }
+  /* Gmail on iPhone flips the colors of every email in dark mode, dark ones included. Two things hold
+     the look there, and both are switched on for Gmail only (the "u + .body" rules in buildEmail), so
+     every other mail app shows the email exactly as written. Backgrounds are repeated as a one-color
+     gradient, which Gmail leaves alone. Text sits in a pair of blend layers that turn Gmail's darkened
+     text light again. Where Gmail drops the rules, the email falls back to Gmail's own light version. */
+  function g(html) { return '<div class="gs"><div class="gd">' + html + '</div></div>'; }
   function row(html, pad) { return '<tr><td style="padding:' + pad + '">' + html + '</td></tr>'; }
 
   function button(label, url) {
@@ -81,30 +87,30 @@
     var isConfirm = d.type === 'confirm';
     var hero = heroUrl(d.hero), btn = safeUrl(d.btnUrl), out = [];
 
-    if (d.eyebrow) out.push(row('<p style="margin:0;font:500 12px/1.4 ' + MONO + ';letter-spacing:1.5px;text-transform:uppercase;color:' + C.gold + '">' + esc(d.eyebrow) + '</p>', '0 0 12px'));
-    if (d.headline) out.push(row('<h1 style="margin:0;font:800 32px/1.12 ' + FONT + ';letter-spacing:-0.6px;color:' + C.text + '">' + esc(d.headline) + '</h1>', '0 0 18px'));
-    if (d.body) out.push(row(paragraphs(d.body), '0 0 4px'));
+    if (d.eyebrow) out.push(row(g('<p style="margin:0;font:500 12px/1.4 ' + MONO + ';letter-spacing:1.5px;text-transform:uppercase;color:' + C.gold + '">' + esc(d.eyebrow) + '</p>'), '0 0 12px'));
+    if (d.headline) out.push(row(g('<h1 style="margin:0;font:800 32px/1.12 ' + FONT + ';letter-spacing:-0.6px;color:' + C.text + '">' + esc(d.headline) + '</h1>'), '0 0 18px'));
+    if (d.body) out.push(row(g(paragraphs(d.body)), '0 0 4px'));
 
     if (d.offerBig) {
       var extra = '';
       if (d.offerSmall) extra += '<p style="margin:6px 0 0;font:600 17px/1.4 ' + FONT + ';color:' + C.text + '">' + esc(d.offerSmall) + '</p>';
       if (d.offerCode) extra += '<p style="margin:18px 0 0;font:400 13px/1.4 ' + FONT + ';color:' + C.muted + '">Use this code</p><p style="margin:6px 0 0"><span style="display:inline-block;padding:9px 18px;border:2px dashed ' + C.gold + ';border-radius:10px;font:700 20px/1.2 ' + MONO + ';letter-spacing:3px;color:' + C.gold + '">' + esc(d.offerCode) + '</span></p>';
       if (d.offerEnds) extra += '<p style="margin:16px 0 0;font:400 14px/1.4 ' + FONT + ';color:' + C.muted + '">Ends ' + esc(d.offerEnds) + '</p>';
-      out.push(row('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="' + C.panel + '" style="padding:30px 20px;border:1px solid ' + C.gold + ';border-radius:18px">' +
-        '<p style="margin:0;font:800 54px/1 ' + FONT + ';letter-spacing:-1.5px;color:' + C.gold + '">' + esc(d.offerBig) + '</p>' + extra + '</td></tr></table>', '8px 0 24px'));
+      out.push(row('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="gp" align="center" bgcolor="' + C.panel + '" style="padding:30px 20px;border:1px solid ' + C.gold + ';border-radius:18px">' +
+        g('<p style="margin:0;font:800 54px/1 ' + FONT + ';letter-spacing:-1.5px;color:' + C.gold + '">' + esc(d.offerBig) + '</p>' + extra) + '</td></tr></table>', '8px 0 24px'));
     }
 
     var items = lines(d.bullets);
     if (items.length) {
-      var list = (d.bulletsTitle ? '<p style="margin:0 0 12px;font:700 18px/1.3 ' + FONT + ';color:' + C.text + '">' + esc(d.bulletsTitle) + '</p>' : '') +
+      var list = (d.bulletsTitle ? g('<p style="margin:0 0 12px;font:700 18px/1.3 ' + FONT + ';color:' + C.text + '">' + esc(d.bulletsTitle) + '</p>') : '') +
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">' + items.map(function (t) {
-          return '<tr><td width="22" valign="top" style="padding:7px 0 0"><div style="width:8px;height:8px;border-radius:8px;background:' + C.gold + ';font-size:0;line-height:0">&nbsp;</div></td>' +
-            '<td style="padding:0 0 10px;font:400 16px/1.5 ' + FONT + ';color:' + C.soft + '">' + inline(t) + '</td></tr>';
+          return '<tr><td width="22" valign="top" style="padding:7px 0 0"><div class="gg" style="width:8px;height:8px;border-radius:8px;background:' + C.gold + ';font-size:0;line-height:0">&nbsp;</div></td>' +
+            '<td style="padding:0 0 10px;font:400 16px/1.5 ' + FONT + ';color:' + C.soft + '">' + g(inline(t)) + '</td></tr>';
         }).join('') + '</table>';
-      out.push(row('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="' + C.panel + '" style="padding:22px 24px 12px;border:1px solid ' + C.line + ';border-radius:16px">' + list + '</td></tr></table>', '8px 0 24px'));
+      out.push(row('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="gp gb" bgcolor="' + C.panel + '" style="padding:22px 24px 12px;border:1px solid ' + C.line + ';border-radius:16px">' + list + '</td></tr></table>', '8px 0 24px'));
     }
 
-    if (d.note) out.push(row('<p style="margin:0;font:400 14px/1.6 ' + FONT + ';color:' + C.muted + '">' + inline(d.note) + '</p>', '0 0 20px'));
+    if (d.note) out.push(row(g('<p style="margin:0;font:400 14px/1.6 ' + FONT + ';color:' + C.muted + '">' + inline(d.note) + '</p>'), '0 0 20px'));
     var b = button(d.btnLabel, btn);
     if (b) out.push(row(b, '4px 0 8px'));
 
@@ -117,18 +123,19 @@
 
     return '<!DOCTYPE html>\n<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="x-apple-disable-message-reformatting">\n<meta name="color-scheme" content="dark">\n<meta name="supported-color-schemes" content="dark">\n' +
       '<title>' + esc(d.subject) + '</title>\n<!--[if mso]><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml><![endif]-->\n' +
-      '<style>:root{color-scheme:dark}body{margin:0;padding:0}img{border:0;display:block}a{color:' + C.gold + '}@media (max-width:620px){.wrap{width:100%!important}.pad{padding-left:22px!important;padding-right:22px!important}h1{font-size:27px!important}.hero{height:auto!important}}</style>\n</head>\n' +
-      '<body bgcolor="' + C.night + '" style="margin:0;padding:0;background:' + C.night + ';-webkit-text-size-adjust:100%">\n' +
+      '<style>:root{color-scheme:dark}body{margin:0;padding:0}img{border:0;display:block}a{color:' + C.gold + '}@media (max-width:620px){.wrap{width:100%!important}.pad{padding-left:22px!important;padding-right:22px!important}h1{font-size:27px!important}.hero{height:auto!important}}</style>\n' +
+      '<style>u + .body .gn{background-image:linear-gradient(' + C.night + ',' + C.night + ')!important}u + .body .gv{background-image:linear-gradient(' + C.navy + ',' + C.navy + ')!important}u + .body .gp{background-image:linear-gradient(' + C.panel + ',' + C.panel + ')!important}u + .body .gg{background-image:linear-gradient(' + C.gold + ',' + C.gold + ')!important}u + .body .gb{border-color:transparent!important}u + .body .gs{background:#000;mix-blend-mode:screen}u + .body .gd{background:#000;mix-blend-mode:difference}</style>\n</head>\n' +
+      '<body class="body" bgcolor="' + C.night + '" style="margin:0;padding:0;background:' + C.night + ';-webkit-text-size-adjust:100%">\n' +
       (d.preview ? '<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:' + C.night + '">' + esc(d.preview) + '</div>\n' : '') +
-      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="' + C.night + '"><tr><td align="center" style="padding:24px 10px">\n' +
+      '<table role="presentation" class="gn" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="' + C.night + '"><tr><td align="center" style="padding:24px 10px">\n' +
       '<table role="presentation" class="wrap" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px">\n' +
       '<tr><td class="pad" style="padding:6px 36px 20px"><a href="' + SITE + '"><img src="' + ART + 'logo.png" width="150" height="34" alt="BluHour" style="width:150px;height:34px"></a></td></tr>\n' +
-      '<tr><td bgcolor="' + C.navy + '" style="background:' + C.navy + ';border:1px solid ' + C.line + ';border-radius:22px">\n' +
+      '<tr><td class="gv gb" bgcolor="' + C.navy + '" style="background:' + C.navy + ';border:1px solid ' + C.line + ';border-radius:22px">\n' +
       '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">\n' +
       (hero ? '<tr><td>' + (btn ? '<a href="' + btn + '">' : '') + '<img class="hero" src="' + hero + '" width="598" alt="' + esc(d.heroAlt || '') + '" style="width:100%;max-width:598px;height:auto;border-radius:21px 21px 0 0">' + (btn ? '</a>' : '') + '</td></tr>\n' : '') +
       '<tr><td class="pad" style="padding:34px 36px 34px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">\n' + out.join('\n') + '\n</table></td></tr>\n' +
       '</table>\n</td></tr>\n' +
-      '<tr><td class="pad" align="center" style="padding:26px 36px 10px;font:400 13px/1.6 ' + FONT + ';color:' + C.muted + '">' + foot + '</td></tr>\n' +
+      '<tr><td class="pad" align="center" style="padding:26px 36px 10px;font:400 13px/1.6 ' + FONT + ';color:' + C.muted + '">' + g(foot) + '</td></tr>\n' +
       '</table>\n</td></tr></table>\n</body>\n</html>\n';
   }
 
