@@ -1,0 +1,26 @@
+# BluHour news service. Deploy from this folder with:  npx wrangler deploy
+# Secrets (never in this file):
+#   npx wrangler secret put BREVO_KEY     an API key from Brevo (Settings, SMTP & API, API keys)
+#   npx wrangler secret put ADMIN_KEY     a long random password for the composer, 24 characters or more
+name = "bluhour-news"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Each topic on the sign-up form and the number of its list in Brevo (Contacts, Lists, the # column).
+LISTS = "products:0,sales:0,updates:0"
+# The number of the double opt-in confirmation template in Brevo (Campaigns, Templates).
+DOI_TEMPLATE = "0"
+CONFIRMED_URL = "https://bluhourdmx.com/subscribe.html?confirmed=1"
+SENDER_NAME = "BluHour"
+SENDER_EMAIL = "info@bluhourdmx.com"
+ORIGINS = "https://bluhourdmx.com,https://www.bluhourdmx.com"
+
+# Stops one address hammering the sign-up form or guessing the composer password.
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "2001"
+
+  [ratelimits.simple]
+  limit = 8
+  period = 60

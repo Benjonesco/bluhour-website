@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/site.css?v=16">
+<link rel="stylesheet" href="css/site.css?v=17">
 </head>
 <body>
 
@@ -255,14 +255,39 @@
   </div>
 </section>
 
+<section class="news" id="subscribe" aria-labelledby="newsTitle" hidden>
+  <div class="news-in">
+    <div class="news-copy">
+      <p class="eyebrow">Stay in the loop</p>
+      <h2 id="newsTitle">Get BluHour news by email.</h2>
+      <p>New products, sales and software updates. Choose what you want to hear about and unsubscribe whenever you like.</p>
+    </div>
+    <form class="news-form" data-subscribe novalidate>
+      <fieldset class="news-topics">
+        <legend>Send me</legend>
+        <label><input type="checkbox" name="topic" value="products" checked><span>New products</span></label>
+        <label><input type="checkbox" name="topic" value="sales" checked><span>Sales and offers</span></label>
+        <label><input type="checkbox" name="topic" value="updates" checked><span>Software updates</span></label>
+      </fieldset>
+      <div class="news-row">
+        <label class="sr" for="newsEmail">Email address</label>
+        <input id="newsEmail" type="email" name="email" placeholder="you@yourvenue.com" autocomplete="email" inputmode="email" required>
+        <input class="news-trap" type="text" name="email_address_check" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <button class="btn btn-gold" type="submit">Subscribe</button>
+      </div>
+      <p class="news-msg" role="status" aria-live="polite"></p>
+    </form>
+  </div>
+</section>
+
 </main>
 
 <footer class="foot">
   <img src="assets/logo.svg" alt="BluHour" width="115" height="30">
   <p>&copy; 2026 Ben Jones Productions. All rights reserved. Panel screens show a made-up demo venue.</p>
-  <p class="foot-links"><a href="index.html">Home</a><a href="features.html">What it does</a><a href="getting-started.html">Getting started</a><a href="live-demo.html">Live demo</a><a href="support.html">Support</a><a href="contact.html">Contact</a></p>
+  <p class="foot-links"><a href="index.html">Home</a><a href="features.html">What it does</a><a href="getting-started.html">Getting started</a><a href="live-demo.html">Live demo</a><a href="support.html">Support</a><a href="contact.html">Contact</a><a href="subscribe.html">Newsletter</a></p>
 </footer>
 
-<script src="js/site.js?v=20"></script>
+<script src="js/site.js?v=21"></script>
 </body>
 </html>

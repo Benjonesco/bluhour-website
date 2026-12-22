@@ -11,6 +11,9 @@ demo/index.html     the real panel, patched to run as a stand-alone demo
 demo/demo-show.js   the demo show: Afterglow, a made-up nightclub
 tools/make_show.py  builds demo/demo-show.js
 tools/make_demo.py  rebuilds demo/index.html from a newer panel build
+subscribe.html      the newsletter sign-up page (the same form is a band above every footer)
+mail/               the owner's email composer (not linked from the site)
+tools/news-worker/  the small service the sign-up form and the composer talk to
 ```
 
 ## Preview on your computer
@@ -65,3 +68,32 @@ After a new demo build, also raise `DEMO_V` in `js/site.js` and the `?v=` on the
 `fleet/` is the owner's units page. It is not linked from the site and asks search engines to stay away. It
 holds no data and no secrets: after sign-in it reads a private repository straight from the browser, and it
 talks to api.github.com and nothing else. Its setup is described with the unit software, not here.
+
+## Newsletter and email blasts
+
+Subscribers and sending live at Brevo. The site never talks to Brevo directly, because Brevo's form
+addresses are on common ad-block lists. The sign-up form and the composer talk to the BluHour news
+service, a Cloudflare Worker in `tools/news-worker/`, which holds the Brevo key as a secret.
+
+- **Sign-up form**: a band above the footer on every page and `subscribe.html`. People pick topics
+  (new products, sales and offers, software updates), then confirm through an email from Brevo. The band
+  stays hidden until `NEWS_URL` in `js/site.js` holds the service's address.
+- **Composer**: `mail/` (bluhourdmx.com/mail/). Pick a kind of email, fill in the words, choose a picture,
+  and see it as it will arrive. With the mail password it saves the email to Brevo, sends a test, and sends
+  to the chosen topics. Without it, Copy the HTML and paste it into a Brevo campaign's code editor. Set
+  `SERVICE` in `mail/mail.js` to the same address as `NEWS_URL`.
+- **Layouts**: `mail/email.js` builds every email. The header pictures are `assets/email/*.jpg`, drawn from
+  the site's screenshots by `node tools/email_art.js`. Run that again after `tools/update.sh`, so the
+  emails show the current software.
+
+Setting up the service once:
+
+1. In Brevo make three lists (New products, Sales and offers, Software updates) and note their numbers.
+2. In the composer choose Confirmation email, copy the HTML, and save it in Brevo as a template tagged
+   `optin`. Note the template's number.
+3. Put the numbers in `tools/news-worker/wrangler.toml` (`LISTS`, `DOI_TEMPLATE`).
+4. From `tools/news-worker/`: `npx wrangler deploy`, then `npx wrangler secret put BREVO_KEY` (a Brevo API
+   key) and `npx wrangler secret put ADMIN_KEY` (a long random password, which is the composer's mail password).
+5. Put the Worker's address in `js/site.js` and `mail/mail.js`, raise the `?v=` numbers, commit and push.
+
+`node tools/news-worker/test_worker.mjs` checks the service without touching Brevo.
