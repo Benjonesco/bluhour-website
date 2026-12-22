@@ -8,6 +8,7 @@ Two small patches make the panel a self-contained demo:
   1. it loads demo/demo-show.js and always opens on that show, whatever a visitor saved in their browser last time
   2. it never looks for a board, so it shows "Preview only" instead of "Not connected"
   3. it exposes window.__demoMic() so the website's "Use my microphone" button can start sound-reactive mode
+  4. show files cannot be exported or imported, and the diagnostics download is not offered
 Each patch is matched on exact text and the script stops if the text is not found.
 """
 import pathlib, sys
@@ -59,5 +60,18 @@ if src.count("'bluhour-preview'") != 1: sys.exit("could not find the preview cha
 src = src.replace("'bluhour-preview'", "('bluhour-preview-' + (new URLSearchParams(location.search).get('s') || ''))")
 src = src.replace("Venue name, e.g. The Avenue", "Venue name")   # no example venue names in the public demo
 src = src.replace("Dev" + "olve", "a venue")   # code comments name the first install
+# The public demo cannot export or import show files: the two functions do nothing but say so, their buttons are left
+# off the Shows page, and the diagnostics download (which carries the show file) is not offered.
+import re
+for fn in ("exportShow", "importShow"):
+    m = re.findall(r"^function " + fn + r"\(\)\{.*$", src, flags=re.M)
+    if len(m) != 1: sys.exit("could not find " + fn)
+    src = src.replace(m[0], "function " + fn + "(){ toast('Show files are switched off in the online demo'); }")
+src = patch(src, "acts.append(sv, sa, ex, im, nw);", "acts.append(sv, sa, nw);")
+src = patch(src, "if (BJP.transport.connected || location.protocol.startsWith('http')) { const dg = el('a', 'btn', 'Download diagnostics');",
+                 "if (false) { const dg = el('a', 'btn', 'Download diagnostics');")
+src = patch(src, " <b>Export show file</b> in Setup → Shows saves a copy to this device.'));", " Exporting a show file is switched off in this online demo.'));")
+src = patch(src, " Exported files open on any panel with <b>Import file</b>, and on an iPad they go to the Files app.'));", " Exporting and importing show files is switched off in this online demo.'));")
+src = patch(src, "const sh_ = el('button', 'btn', 'Save, open or export shows →');", "const sh_ = el('button', 'btn', 'Save or open shows →');")
 out.write_text(src, encoding="utf-8")
 print("wrote", out, len(src), "bytes")
