@@ -12,7 +12,7 @@
   var ROUNDS = 600000, IDLE_LOCK_MIN = 30, SILENT_H = 3;
   var S = { token: "", logs: "", src: "", seed: null, key: null, pub: "", login: "", branch: "",
             tree: [], blobs: {}, boards: [], view: "fleet", unit: "", tab: "health", timer: 0, lastTouch: Date.now(),
-            ownerKey: null, releases: null, autoUntil: 0, text: {}, busy: {} };
+            ownerKey: null, releases: null, offered: {}, flight: {}, autoUntil: 0, text: {}, busy: {} };
   var app = document.getElementById("app");
 
   // ---------------------------------------------------------------- small helpers
@@ -368,6 +368,12 @@
     return (S.busy[b.name] || []).filter(function (c) { return !done[c.id] && c.expires * 1000 > Date.now(); });
   }
   function send(b, cmd, arg, life) {
+    var fkey = b.name + ":" + cmd;
+    if (S.flight[fkey] || (cmd !== "session" && pending(b).some(function (c) { return c.cmd === cmd; }))) return Promise.reject(new Error("That is already on its way to " + b.name + "."));
+    S.flight[fkey] = 1;
+    return sendNow(b, cmd, arg, life).then(function (c) { delete S.flight[fkey]; return c; }, function (e) { delete S.flight[fkey]; throw e; });
+  }
+  function sendNow(b, cmd, arg, life) {
     var now = Math.floor(Date.now() / 1000);
     var c = { id: crypto.randomUUID(), serial: b.name, cmd: cmd, arg: arg || "", issued: now, expires: now + (life || 900) };
     var text = "bluhour-command-v1\n" + [c.serial, c.id, c.cmd, c.arg, c.issued, c.expires].join("\n");
@@ -390,16 +396,18 @@
     opt = opt || {};
     var go = function () { send(b, cmd, arg).then(function () { toast(label + " sent to " + b.name + ". Waiting for the unit."); }).catch(oops); };
     var lookOnly = (b.st.commands || {}).controls === "view" && LOOK.indexOf(cmd) < 0;
+    var onItsWay = S.flight[b.name + ":" + cmd] || pending(b).some(function (c) { return c.cmd === cmd; });      // never the same thing twice while the first is on its way
+    if (onItsWay) { opt = Object.assign({}, opt, { disabled: true }); label = label + "…"; }
     return h("button", { class: "btn" + (opt.danger ? " danger" : "") + (opt.gold ? " gold" : ""), "data-cmd": cmd, disabled: opt.disabled || lookOnly || false,
       title: lookOnly ? "This unit is set to look-only (REMOTE_CONTROLS=view)" : null, on: { click: function () {
       if (opt.confirm) confirmBox(label + " on " + b.name + "?", opt.confirm, label, go); else go();
     } } }, label);
   }
-  function confirmBox(title, text, yes, fn) {
+  function confirmBox(title, text, yes, fn, no) {
     var m = document.getElementById("modal");
     function close() { m.hidden = true; m.replaceChildren(); }
     m.replaceChildren(h("div", { class: "card", role: "dialog", "aria-modal": "true" }, h("h1", null, title), h("p", null, text),
-      h("div", { class: "row" }, h("span", { class: "grow" }), h("button", { class: "btn quiet", on: { click: close } }, "Cancel"),
+      h("div", { class: "row" }, h("span", { class: "grow" }), h("button", { class: "btn quiet", id: "confirm-no", on: { click: close } }, no || "Cancel"),
         h("button", { class: "btn gold", id: "confirm-yes", on: { click: function () { close(); fn(); } } }, yes))));
     m.hidden = false;
     m.querySelector("#confirm-yes").focus();
@@ -426,7 +434,8 @@
     if (wait.length) head.push(h("div", { class: "banner info", id: "waiting" }, "Waiting for the unit: " + wait.map(function (c) { return c.cmd; }).join(", ") +
       ". A unit that is not logged on looks for commands every " + every(st) + "; a logged on unit, every few seconds."));
     var last = (((st.commands || {}).results) || []).slice(-1)[0];
-    if (last && (S.busy[b.name] || []).some(function (c) { return c.id === last.id; }))
+    var stale = last && !last.ok && last.cmd === "install" && (st.update || {}).restart_needed;      // the build is in place: nothing failed that matters
+    if (last && !stale && (S.busy[b.name] || []).some(function (c) { return c.id === last.id; }))
       head.push(h("div", { class: "banner " + (last.ok ? "info" : "bad"), id: "lastresult" }, (last.ok ? "Done: " : "Did not work: ") + last.cmd + ". " + last.msg));
 
     if (!on) {
@@ -443,6 +452,7 @@
           h("span", { class: "sub" }, "The unit picks this up within about " + every(st) + " and stays logged on for 30 minutes.")));
       return show(head, body, st.detail === "full" && when(st.time) ? [h("p", { class: "sub" }, "As of its last report:"), healthTab(b)] : smallCard(st), historyCard(b));
     }
+    offer(b);
     // logged on: keep it open while this page is being used, for at most two hours without a click
     if (!S.autoUntil) S.autoUntil = Date.now() + 2 * 3600000;
     if (until && until.getTime() - Date.now() < 8 * 60000 && Date.now() < S.autoUntil && !document.hidden && !wait.some(function (c) { return c.cmd === "session"; }))
@@ -455,6 +465,27 @@
         return h("button", { role: "tab", "aria-selected": String(S.tab === t[0]), "data-tab": t[0], on: { click: function () { S.tab = t[0]; render(); } } }, t[1]);
       })),
       { health: healthTab, control: controlTab, diag: diagTab, logs: logsTab, shows: showsTab, history: historyCard }[S.tab](b));
+  }
+  // After a Check for update sent from this browser comes back with a newer build downloaded, offer to install it; after
+  // that install comes back, offer the restart that starts it. Each offer is made once.
+  function offer(b) {
+    var u = b.st.update || {}, mine = {}, modal = document.getElementById("modal");
+    if (!modal.hidden) return;
+    (S.busy[b.name] || []).forEach(function (c) { mine[c.id] = 1; });
+    var res = (((b.st.commands || {}).results) || []).filter(function (r) { return mine[r.id] && r.ok && !S.offered[r.id]; });
+    var staged = (u.staged || []).filter(function (x) { return verCmp(x.build, u.on_disk) > 0; });
+    var checked = res.filter(function (r) { return r.cmd === "check"; }).pop(), installed = res.filter(function (r) { return r.cmd === "install"; }).pop();
+    var rkey = "restart:" + b.name + ":" + u.on_disk;
+    if (u.restart_needed && !S.offered[rkey] && !pending(b).some(function (c) { return c.cmd === "restart" || c.cmd === "install"; })) {
+      S.offered[rkey] = 1;
+      if (installed) S.offered[installed.id] = 1;
+      confirmBox("Restart the app on " + b.name + " now?", "Build " + u.on_disk + " is installed and starts running when the lighting app restarts. That takes a few seconds; lights hold their last look and what was playing comes back. Not during a show.", "Restart the app",
+        function () { send(b, "restart", "").then(function () { toast("Restart sent to " + b.name + ". Waiting for the unit."); }).catch(oops); }, "Later");
+    } else if (checked && staged.length) {
+      res.forEach(function (r) { if (r.cmd === "check") S.offered[r.id] = 1; });
+      confirmBox("Install build " + staged[0].build + " on " + b.name + "?", "Build " + staged[0].build + " is downloaded and waiting (the unit has " + (u.on_disk || "?") + "). Installing puts it in place without interrupting the lights; it starts running at the next restart of the app, which you will be offered next.", "Install build " + staged[0].build,
+        function () { send(b, "install", "").then(function () { toast("Install sent to " + b.name + ". Waiting for the unit."); }).catch(oops); }, "Not now");
+    }
   }
   function smallCard(st) {
     var u = st.update || {}, a = st.app || {};
