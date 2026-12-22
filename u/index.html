@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your BluHour</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0B1A2B">
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/site.css?v=16">
+<style>
+  .unit{max-width:620px;margin:0 auto;padding:36px 20px 64px}
+  .unit h1{font-size:clamp(26px,6vw,38px);margin:0 0 8px}
+  .unit .serial{font-family:"JetBrains Mono",ui-monospace,monospace;opacity:.7;font-size:14px;letter-spacing:.04em}
+  .unit .state{margin:18px 0 6px;padding:16px 18px;border-radius:16px;background:rgba(255,255,255,.06);line-height:1.5}
+  .unit .state b{display:block;font-size:18px;margin-bottom:4px}
+  .unit .btn{display:flex;text-align:center;margin:12px 0 0;font-size:18px;padding:16px 18px}
+  .unit ol{list-style:none;padding:0;margin:22px 0 0;display:grid;gap:14px}
+  .unit li{display:grid;grid-template-columns:44px 1fr;gap:14px;align-items:start;padding:16px 18px;border-radius:16px;background:rgba(255,255,255,.04)}
+  .unit li .n{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:20px;background:#F5A524;color:#0B1A2B}
+  .unit li h2{font-size:18px;margin:2px 0 4px}
+  .unit li p{margin:0;opacity:.85;line-height:1.5}
+  .unit .wifi{display:inline-block;margin-top:6px;padding:4px 10px;border-radius:8px;background:rgba(255,255,255,.1);font-weight:700}
+  .unit .small{opacity:.65;font-size:14px;line-height:1.5;margin-top:22px}
+  .unit [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<!--
+  The page behind the QR code on the back of every BluHour: bluhourdmx.com/u/?BH-0001.
+  It asks the BluHour name service where that unit is. On the unit's own network it goes straight to the lighting
+  panel. Otherwise it walks through first setup. Everything shown here is fixed text or set with textContent.
+-->
+<header class="nav">
+  <a class="nav-logo" href="/" aria-label="BluHour home"><img src="/assets/logo.svg" alt="BluHour" width="153" height="40"></a>
+</header>
+<main class="unit">
+  <h1 id="title">Finding your BluHour…</h1>
+  <div class="serial" id="serial"></div>
+
+  <div class="state" id="state"><b id="stateTitle">One moment</b><span id="stateText">Looking for the unit on this network.</span></div>
+  <a class="btn btn-gold" id="open" href="/" hidden>Open the lighting panel</a>
+  <a class="btn" id="openIp" href="/" hidden>Open it by its network address (the browser warns once)</a>
+
+  <div id="setup" hidden>
+    <ol>
+      <li><span class="n">1</span><div><h2>Plug it in</h2><p>Connect the power. If there is a network cable from your router, plug that in too and skip to step 4. Wait one minute.</p></div></li>
+      <li><span class="n">2</span><div><h2>Join its Wi-Fi</h2><p>On this phone, open Wi-Fi settings and join the network printed on the unit’s label. The password is on the label too.<br><span class="wifi">BluHour-Setup</span></p></div></li>
+      <li><span class="n">3</span><div><h2>Give it your Wi-Fi</h2><p>Come back to this page and tap the button. Pick your venue’s Wi-Fi and type its password. The unit joins it and its own Wi-Fi goes away.</p>
+        <a class="btn btn-gold" id="hot" href="http://192.168.50.1:7080/">Open setup on the unit</a></div></li>
+      <li><span class="n">4</span><div><h2>Scan the label again</h2><p>Put this phone back on your venue’s Wi-Fi and scan the code on the unit again, or tap below. It opens the lighting panel. The first minutes after joining it may ask you to wait while the unit gets its secure address.</p>
+        <a class="btn" id="again" href="">Look for my BluHour again</a></div></li>
+    </ol>
+    <p class="small">The setup PIN is 1234 until you change it. The panel asks you to pick your own the first time you open Setup.</p>
+  </div>
+  <p class="small" id="help">Need a hand? <a href="/support.html">BluHour support</a></p>
+</main>
+<script>
+(function () {
+  var SERVICE = 'https://bluhour-names.ben-4b5.workers.dev';
+  var $ = function (id) { return document.getElementById(id); };
+  var raw = decodeURIComponent((location.search || '').replace(/^\?/, '').split('&')[0].replace(/^s=/i, '')).trim().toUpperCase();
+  var m = /^BH-?(\d{1,6})$/.exec(raw), serial = m ? 'BH-' + ('0000' + m[1]).slice(-Math.max(4, m[1].length)) : '';
+  $('again').href = location.pathname + (serial ? '?' + serial : '');
+  function state(title, text) { $('stateTitle').textContent = title; $('stateText').textContent = text; }
+  function setup(on) { $('setup').hidden = !on; }
+  if (!serial) {
+    $('title').textContent = 'Set up your BluHour'; state('Scan the code on the unit', 'This page opens from the code on the back of a BluHour. The steps below work for any unit.'); setup(true); return;
+  }
+  $('serial').textContent = 'Unit ' + serial;
+  function withTimeout(p, ms) { return Promise.race([p, new Promise(function (_, no) { setTimeout(function () { no(new Error('timeout')); }, ms); })]); }
+  var tries = 0, timer = null;
+  function look() {
+    withTimeout(fetch(SERVICE + '/v1/go?s=' + encodeURIComponent(serial), { cache: 'no-store' }).then(function (r) { return r.json(); }), 8000).then(function (j) {
+      if (!j || !j.ok || !/^https:\/\/[a-z0-9]{6}\.panel\.bluhourdmx\.com:7000$/.test(j.url)) {
+        $('title').textContent = 'Set up your BluHour'; state('This unit has not been online yet', 'Follow the steps below. They take about three minutes.'); setup(true); return;
+      }
+      var ip = /^(10|192\.168|172\.(1[6-9]|2\d|3[01])|169\.254|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.\d{1,3}\.\d{1,3}(\.\d{1,3})?$/.test(j.ip || '') && /^\d{1,3}(\.\d{1,3}){3}$/.test(j.ip) ? j.ip : '';
+      withTimeout(fetch(j.url + '/version', { mode: 'no-cors', cache: 'no-store' }), 5000).then(function () {
+        $('title').textContent = 'Found your BluHour'; state('Opening the lighting panel', 'One moment.'); location.replace(j.url);
+      }, function () {
+        tries++;
+        $('title').textContent = 'Your BluHour is set up';
+        state('This phone cannot reach it yet', 'Put this phone on the same Wi-Fi as the unit. If you just set the unit up, give it a few minutes to get its secure address. This page keeps looking.');
+        $('open').href = j.url; $('open').hidden = false;
+        if (ip) { $('openIp').href = 'https://' + ip + ':7000/'; $('openIp').hidden = false; }
+        setup(tries >= 6);                       /* after half a minute, show the steps again in case the unit moved to a new network */
+        clearTimeout(timer); timer = setTimeout(look, 5000);
+      });
+    }, function () {
+      $('title').textContent = 'Set up your BluHour';
+      state('This phone is offline', 'If you are on the unit’s own Wi-Fi, carry on with step 3. Otherwise check this phone has internet and try again.'); setup(true);
+    });
+  }
+  look();
+})();
+</script>
+</body>
+</html>
