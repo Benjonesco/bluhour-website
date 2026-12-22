@@ -59,3 +59,9 @@ licensed for copying, reuse or redistribution.
 
 Raise the `?v=` number on the `site.css` and `site.js` links in every page, so browsers fetch the new file instead of a cached one.
 After a new demo build, also raise `DEMO_V` in `js/site.js` and the `?v=` on the full screen link in `live-demo.html`.
+
+## fleet/
+
+`fleet/` is the owner's units page. It is not linked from the site and asks search engines to stay away. It
+holds no data and no secrets: after sign-in it reads a private repository straight from the browser, and it
+talks to api.github.com and nothing else. Its setup is described with the unit software, not here.
