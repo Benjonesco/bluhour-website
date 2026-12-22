@@ -54,3 +54,7 @@ If a new build adds or renames a screen, edit the list in `tools/shots.js` and t
 
 Copyright Ben Jones Productions. All rights reserved. The demo is published for evaluation only and is not
 licensed for copying, reuse or redistribution.
+
+## After changing css/site.css or js/site.js
+
+Raise the `?v=` number on the `site.css` and `site.js` links in every page, so browsers fetch the new file instead of a cached one.
