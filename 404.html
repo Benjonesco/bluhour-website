@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BluHour</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0B1A2B">
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/site.css?v=16">
+<style>
+  .go{min-height:70vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:48px 20px;gap:14px}
+  .go h1{font-size:clamp(26px,5vw,40px);margin:0}
+  .go p{max-width:46ch;margin:0;opacity:.85;line-height:1.5}
+  .go .addr{font-weight:700;word-break:break-all}
+  .go a.btn{margin-top:10px}
+</style>
+</head>
+<body>
+<!--
+  This page answers every address the site has no page for. bluhourdmx.com/<name> is a venue's short address:
+  the page asks the BluHour name service which board holds that name and sends the visitor to the board's own
+  https address on the venue's network. Anything else gets an ordinary "page not found".
+-->
+<header class="nav">
+  <a class="nav-logo" href="/" aria-label="BluHour home"><img src="/assets/logo.svg" alt="BluHour" width="153" height="40"></a>
+</header>
+<main id="main" class="go">
+  <h1 id="title">Looking for that panel…</h1>
+  <p id="text">One moment.</p>
+  <p id="addr" class="addr" hidden></p>
+  <a id="open" class="btn btn-gold" href="/" hidden>Open the panel</a>
+  <a id="home" class="btn" href="/" hidden>BluHour home</a>
+</main>
+<script>
+(function () {
+  var SERVICE = 'https://bluhour-names.ben-4b5.workers.dev';
+  var $ = function (id) { return document.getElementById(id); };
+  function show(title, text, url) {
+    $('title').textContent = title; $('text').textContent = text;
+    if (url) { $('addr').textContent = url; $('addr').hidden = false; $('open').href = url; $('open').hidden = false; }
+    else { $('home').hidden = false; }
+  }
+  var name = decodeURIComponent(location.pathname).replace(/^\/+|\/+$/g, '').toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{1,22}[a-z0-9]$/.test(name)) { show('Page not found', 'There is no page at this address.'); return; }
+  function withTimeout(p, ms) { return Promise.race([p, new Promise(function (_, no) { setTimeout(function () { no(new Error('timeout')); }, ms); })]); }
+  withTimeout(fetch(SERVICE + '/v1/go?a=' + encodeURIComponent(name)).then(function (r) { return r.json(); }), 8000).then(function (j) {
+    if (!j || !j.ok || !/^https:\/\/[a-z0-9]{6}\.panel\.bluhourdmx\.com:7000$/.test(j.url)) { show('Page not found', 'There is no page or lighting panel at this address.'); return; }
+    $('text').textContent = 'Found it. Opening the lighting panel.';
+    // The panel lives on the venue's own network. Check this device can reach it before leaving this page.
+    withTimeout(fetch(j.url + '/version', { mode: 'no-cors', cache: 'no-store' }), 5000).then(function () { location.replace(j.url); }, function () {
+      show('Join the venue Wi-Fi first', 'This lighting panel only opens from inside the venue. Connect this device to the venue Wi-Fi, then try again.', j.url);
+    });
+  }, function () { show('Could not look that up', 'Check this device is online and try again.'); });
+})();
+</script>
+</body>
+</html>
