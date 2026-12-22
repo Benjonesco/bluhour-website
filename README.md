@@ -34,7 +34,7 @@ python3 tools/make_demo.py path/to/bluhour-vX.YY.html
 
 ## Things to change before going live
 
-- The contact address `hello@bluhourdmx.com` in `index.html` is a placeholder until the mailbox exists.
+- Contact addresses (info@, sales@, support@bluhourdmx.com) are on `contact.html`.
 
 ## Updating the site when the software changes
 

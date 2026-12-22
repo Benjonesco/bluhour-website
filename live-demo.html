@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live demo | BluHour</title>
+<meta name="claude:search" content="Live demo page for the BluHour DMX lighting controller: the real touch panel running in the browser with a made-up nightclub called Afterglow, with an option to let it react to music through the microphone.">
+<meta name="description" content="Try the real BluHour panel in your browser with a made-up nightclub, and let it follow your music through your microphone.">
+<meta name="theme-color" content="#0B1A2B">
+<meta property="og:title" content="Live demo | BluHour">
+<meta property="og:description" content="Try the real BluHour panel in your browser with a made-up nightclub, and let it follow your music through your microphone.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://bluhourdmx.com/assets/social-card.jpg">
+<meta property="og:url" content="https://bluhourdmx.com/live-demo.html">
+<link rel="canonical" href="https://bluhourdmx.com/live-demo.html">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/bluhour-icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/bluhour-icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav">
+  <a class="nav-logo" href="index.html" aria-label="BluHour home"><img src="assets/logo.svg" alt="BluHour" width="153" height="40"></a>
+  <nav class="nav-links" aria-label="Pages">
+    <a href="features.html">Features</a>
+    <a href="getting-started.html">Getting started</a>
+    <a href="live-demo.html" aria-current="page">Live demo</a>
+  </nav>
+  <a class="btn btn-gold nav-cta" href="contact.html">Book a demo</a>
+</header>
+
+<main id="main">
+
+<section class="demo page-top" id="demo">
+  <header class="sec-head">
+    <p class="eyebrow">Live demo</p>
+    <h1>This is the real panel. Go ahead and press things.</h1>
+    <p class="sec-sub">It runs in your browser with a made-up nightclub. No lights are connected, so nothing can go wrong. The setup PIN is 1234.</p>
+  </header>
+
+  <div class="demo-frame" id="demoFrame">
+    <div class="demo-poster" id="demoPoster">
+      <img src="assets/screen-home.webp" alt="" width="1600" height="1000" loading="lazy">
+      <div class="demo-cta">
+        <button class="btn btn-gold btn-lg" id="demoLoad" type="button">Load the live panel</button>
+        <a class="btn btn-ghost" href="demo/index.html">Open it full screen</a>
+        <p>About 4 MB. Best on a tablet or a computer.</p>
+      </div>
+    </div>
+  </div>
+  <div class="demo-mic" id="demoMicRow" hidden>
+    <button class="btn btn-gold" id="demoMic" type="button" aria-pressed="false">Let it hear your music</button>
+    <p id="demoMicNote">Play a song near your microphone and the lights follow it. The sound is analysed in your browser and never leaves it.</p>
+  </div>
+</section>
+
+<section class="contact" id="contact">
+  <div class="contact-in">
+    <img class="contact-mark" src="assets/bluhour-mark-white.svg" alt="" width="64" height="64">
+    <h2>Want to see it run your room?</h2>
+    <p>Tell us about the venue: how many rooms, roughly how many lights, and what's driving them today. We'll set up a demo on your rig.</p>
+    <div class="contact-actions">
+      <a class="btn btn-gold btn-lg" href="contact.html">Book a demo</a>
+      <a class="btn btn-ghost btn-lg" href="live-demo.html">Try the live panel</a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <img src="assets/logo.svg" alt="BluHour" width="115" height="30">
+  <p>&copy; 2026 Ben Jones Productions. All rights reserved. Panel screens show a made-up demo venue.</p>
+  <p class="foot-links"><a href="index.html">Home</a><a href="features.html">Features</a><a href="getting-started.html">Getting started</a><a href="live-demo.html">Live demo</a><a href="contact.html">Contact</a></p>
+</footer>
+
+<script src="js/site.js"></script>
+</body>
+</html>
