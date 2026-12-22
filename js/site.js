@@ -204,4 +204,54 @@
       load.disabled = true;
     });
   }
+  /* ── Newsletter sign-up ──
+     The list lives at Brevo, but the form never talks to Brevo: its form addresses are on common
+     ad-block lists. It posts to the BluHour news service instead (tools/news-worker), which holds the
+     Brevo key. Put the service's address here once it is deployed. While it is empty the band stays hidden. */
+  var NEWS_URL = 'https://bluhour-news.ben-4b5.workers.dev';
+  var MAILTO = '<a href="mailto:info@bluhourdmx.com?subject=Subscribe">info@bluhourdmx.com</a>';
+  Array.prototype.forEach.call(document.querySelectorAll('form[data-subscribe]'), function (form) {
+    var band = form.closest('.news');
+    var page = band && band.classList.contains('news-page');
+    var msg = form.querySelector('.news-msg');
+    var btn = form.querySelector('button[type=submit]');
+    var email = form.querySelector('input[type=email]');
+    var say = function (text, kind) { msg.textContent = text; msg.className = 'news-msg' + (kind ? ' ' + kind : ''); };
+    /* The link in the confirmation email lands on subscribe.html?confirmed=1. */
+    if (page && /[?&]confirmed=1/.test(location.search)) {
+      form.classList.add('done');
+      document.getElementById('newsTitle').textContent = 'You are subscribed.';
+      say('Thanks for confirming. Every email has a link to change your topics or unsubscribe.', 'ok');
+      return;
+    }
+    if (!NEWS_URL) {
+      if (page) { form.classList.add('done'); msg.innerHTML = 'Sign-up opens soon. Until then, email ' + MAILTO + ' and we will add you.'; }
+      return;
+    }
+    if (band) band.hidden = false;
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var addr = email.value.trim();
+      var topics = Array.prototype.filter.call(form.querySelectorAll('input[name=topic]'), function (c) { return c.checked; })
+        .map(function (c) { return c.value; });
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(addr)) { say('Please enter a valid email address.', 'bad'); email.focus(); return; }
+      if (!topics.length) { say('Choose at least one topic.', 'bad'); return; }
+      btn.disabled = true; say('Subscribing…');
+      var fail = function () {
+        btn.disabled = false;
+        msg.className = 'news-msg bad';
+        msg.innerHTML = 'That did not go through. Please try again, or email ' + MAILTO + '.';
+      };
+      fetch(NEWS_URL + '/subscribe', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: addr, topics: topics, trap: form.querySelector('.news-trap').value })
+      }).then(function (r) { return r.json().catch(function () { return {}; }); })
+        .then(function (j) {
+          if (j.ok) { form.classList.add('done'); say('Almost done. Check your inbox and click the link in our email to confirm.', 'ok'); }
+          else if (j.error === 'email') { btn.disabled = false; say('Please enter a valid email address.', 'bad'); }
+          else if (j.error === 'slow down') { btn.disabled = false; say('Too many tries. Please wait a minute and try again.', 'bad'); }
+          else fail();
+        }, fail);
+    });
+  });
 })();

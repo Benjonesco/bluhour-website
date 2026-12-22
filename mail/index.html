@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src https://bluhour-news.ben-4b5.workers.dev; frame-src 'self' about: blob:; base-uri 'none'; form-action 'none'">
+<title>BluHour Mail</title>
+<meta name="theme-color" content="#0B1A2B">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="mail.css?v=2">
+</head>
+<body>
+<header class="top">
+  <img src="../assets/logo.svg" alt="BluHour" width="122" height="32">
+  <span class="tag">Mail</span>
+  <span class="grow"></span>
+  <span id="status" class="status" role="status"></span>
+</header>
+
+<main class="work">
+  <section class="pane form" aria-label="Write the email">
+    <div class="kinds" id="kinds" role="tablist" aria-label="Kind of email"></div>
+
+    <label>Subject line<input id="subject" type="text" maxlength="120"></label>
+    <label>Preview text <small>the grey words after the subject in the inbox</small><input id="preview" type="text" maxlength="140"></label>
+
+    <fieldset>
+      <legend>Picture</legend>
+      <div class="heroes" id="heroes"></div>
+      <label>Or a link to your own picture <small>1200 pixels wide works best</small><input id="heroUrl" type="url" placeholder="https://"></label>
+    </fieldset>
+
+    <label>Small label above the headline<input id="eyebrow" type="text" maxlength="60"></label>
+    <label>Headline<input id="headline" type="text" maxlength="90"></label>
+    <label>Message <small>empty line for a new paragraph, **bold**, [words](https://link)</small><textarea id="body" rows="6"></textarea></label>
+
+    <fieldset data-for="sale">
+      <legend>The offer</legend>
+      <div class="two">
+        <label>Big words<input id="offerBig" type="text" maxlength="24" placeholder="15% off"></label>
+        <label>Smaller words<input id="offerSmall" type="text" maxlength="60"></label>
+        <label>Code <small>optional</small><input id="offerCode" type="text" maxlength="24"></label>
+        <label>Ends <small>optional</small><input id="offerEnds" type="text" maxlength="40" placeholder="Friday, January 8"></label>
+      </div>
+    </fieldset>
+
+    <fieldset data-for="product update news">
+      <legend>List of points <small>optional, one per line</small></legend>
+      <label>Title<input id="bulletsTitle" type="text" maxlength="60"></label>
+      <label class="sr-l">Points<textarea id="bullets" rows="4"></textarea></label>
+    </fieldset>
+
+    <div class="two">
+      <label>Button words<input id="btnLabel" type="text" maxlength="40"></label>
+      <label data-for="product sale update news">Button link<input id="btnUrl" type="url"></label>
+    </div>
+    <label data-for="product sale update news">Small print <small>optional</small><input id="note" type="text" maxlength="200"></label>
+    <label>Postal address <small>optional, printed at the bottom of every email, one line each. Leave it empty and you are reminded before a real send.</small><textarea id="address" rows="3"></textarea></label>
+
+    <p class="row"><button class="btn quiet" id="reset" type="button">Start this kind again</button></p>
+  </section>
+
+  <section class="pane view" aria-label="Preview and send">
+    <div class="bar">
+      <div class="seg" role="group" aria-label="Preview size">
+        <button type="button" id="vDesk" aria-pressed="true">Computer</button>
+        <button type="button" id="vPhone" aria-pressed="false">Phone</button>
+      </div>
+      <span class="grow"></span>
+      <button class="btn quiet" id="copy" type="button">Copy the HTML</button>
+      <button class="btn quiet" id="save" type="button">Download</button>
+    </div>
+    <ul class="todo" id="todo"></ul>
+    <div class="stage" id="stage"><iframe id="frame" title="Email preview" sandbox="allow-same-origin"></iframe></div>
+
+    <div class="send" id="send">
+      <div id="locked">
+        <h2>Send it</h2>
+        <p>Enter the mail password once on this device to send straight from here. Without it you can still copy the HTML into Brevo.</p>
+        <div class="row"><input id="key" type="password" autocomplete="off" placeholder="Mail password" aria-label="Mail password"><button class="btn" id="unlock" type="button">Unlock</button></div>
+      </div>
+      <div id="open" hidden>
+        <h2>Send it</h2>
+        <div id="confirmHelp" hidden><p>This is the email people get right after signing up, with the button that confirms their address. Save it once, and again whenever you change it. <span id="confirmState"></span></p>
+          <div class="row"><button class="btn gold" id="confirmSave" type="button">Save as the confirmation email</button><button class="btn quiet" id="lock2" type="button">Lock</button></div></div>
+        <div id="blast">
+          <fieldset class="to"><legend>Send to people who chose</legend><div id="topics"></div></fieldset>
+          <div class="row">
+            <button class="btn" id="draft" type="button">Save to Brevo</button>
+            <input id="testTo" type="email" placeholder="you@example.com" aria-label="Address for the test email">
+            <button class="btn" id="test" type="button">Send me a test</button>
+          </div>
+          <div class="row">
+            <button class="btn gold" id="go" type="button">Send to subscribers</button>
+            <button class="btn quiet" id="lock" type="button">Lock</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="modal" class="modal" hidden>
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+    <h2 id="mTitle">Send this email?</h2>
+    <p id="mText"></p>
+    <p id="mRemind" class="remind" hidden></p>
+    <label>Type SEND to confirm<input id="mWord" type="text" autocomplete="off"></label>
+    <div class="row"><button class="btn quiet" id="mNo" type="button">Cancel</button><button class="btn gold" id="mYes" type="button" disabled>Send now</button></div>
+  </div>
+</div>
+<noscript><p class="note">This page needs JavaScript.</p></noscript>
+<script src="email.js?v=2"></script>
+<script src="mail.js?v=2"></script>
+</body>
+</html>
