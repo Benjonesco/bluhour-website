@@ -157,12 +157,13 @@
   }
 
   /* ── Live demo: only fetch the panel when asked ── */
+  var DEMO_V = '134';   /* raise this with every new demo build, so browsers never pair a new remote with an old cached panel */
   var load = document.getElementById('demoLoad');
   if (load) {
     load.addEventListener('click', function () {
       var frame = document.getElementById('demoFrame');
       var f = document.createElement('iframe');
-      f.src = 'demo/index.html';
+      f.src = 'demo/index.html?v=' + DEMO_V;
       f.title = 'BluHour live panel demo';
       f.setAttribute('allow', 'fullscreen; microphone');
       frame.appendChild(f);
@@ -191,7 +192,7 @@
       var screen = document.getElementById('phoneScreen');
       if (screen) {
         var ph = document.createElement('iframe');
-        ph.src = 'demo/phone.html?preview=1';
+        ph.src = 'demo/phone.html?preview=1&v=' + DEMO_V;
         ph.title = 'BluHour phone remote, connected to the demo panel';
         var fitPh = function () { ph.style.transform = 'scale(' + (screen.clientWidth / 390) + ')'; };
         ph.addEventListener('load', function () { var im = screen.querySelector('img'); if (im) im.style.visibility = 'hidden'; var n = document.getElementById('phoneNote'); if (n) n.hidden = false; });

@@ -58,3 +58,4 @@ licensed for copying, reuse or redistribution.
 ## After changing css/site.css or js/site.js
 
 Raise the `?v=` number on the `site.css` and `site.js` links in every page, so browsers fetch the new file instead of a cached one.
+After a new demo build, also raise `DEMO_V` in `js/site.js` and the `?v=` on the full screen link in `live-demo.html`.

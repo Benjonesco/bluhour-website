@@ -43,7 +43,9 @@ src = patch(src,
 # the demo always opens on the demo show: whatever a visitor changed or saved last time must not replace it
 src = patch(src, "function loadShow(){ try {", "function loadShow(){ if (window.__DEMO_SHOW) return Object.assign({}, DEFAULT_SHOW, structuredClone(window.__DEMO_SHOW)); try {")
 src = patch(src, "function serverUrl(){\n", "function serverUrl(){\n  if (window.__DEMO_SHOW) return '';   /* website demo: no board */\n")
-src = src.replace("<head>", '<head>\n<script src="demo-show.js"></script>', 1)   # demo-show.js also switches on the panel's own preview mode
+import hashlib
+_show = hashlib.md5((out.parent / "demo-show.js").read_bytes()).hexdigest()[:8]   # a changed show gets a new address, so no browser keeps the old one
+src = src.replace("<head>", '<head>\n<script src="demo-show.js?v=' + _show + '"></script>', 1)   # demo-show.js also switches on the panel's own preview mode
 src = src.replace("<title>BluHour</title>", "<title>BluHour live demo</title>", 1)
 i = src.rindex("</script>")
 src = src[:i] + HOOK + src[i:]
