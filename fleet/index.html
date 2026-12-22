@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<title>BluHour</title>
+<meta name="theme-color" content="#0B1A2B">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../assets/bluhour-icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="BluHour Units">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="fleet.css?v=1">
+</head>
+<body>
+<header class="top">
+  <img src="../assets/logo.svg" alt="BluHour" width="122" height="32">
+  <span class="tag">Units</span>
+  <span class="grow"></span>
+  <span id="who" class="who"></span>
+  <button id="lock" class="btn quiet" hidden>Lock</button>
+</header>
+<main id="app" aria-live="polite"></main>
+<div id="modal" class="modal" hidden></div>
+<div id="toast" class="toast" role="status" hidden></div>
+<noscript><p class="note">This page needs JavaScript.</p></noscript>
+<script src="fleet.js?v=1"></script>
+</body>
+</html>

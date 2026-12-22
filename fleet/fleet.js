@@ -1,0 +1,549 @@
+/* BluHour units page.
+
+   This page holds no data and no secrets. Everything it shows is read, in the browser, from a private GitHub
+   repository with a token that only the owner has, and that token is kept on this device encrypted with the
+   owner's passphrase. Commands to a unit are signed here with a key made from the same passphrase; a unit
+   carries out only commands with that signature. Nothing is sent anywhere except api.github.com. */
+(function () {
+  "use strict";
+  var API = "https://api.github.com";
+  var VAULT = "bluhour.units.vault", SESSION = "bluhour.units.session";
+  var LOOK = ["session", "logoff", "report", "check", "diag"];
+  var ROUNDS = 600000, IDLE_LOCK_MIN = 30, SILENT_H = 3;
+  var S = { token: "", logs: "", src: "", seed: null, key: null, pub: "", login: "", branch: "",
+            tree: [], blobs: {}, boards: [], view: "fleet", unit: "", tab: "health", timer: 0, lastTouch: Date.now(),
+            ownerKey: null, releases: null, autoUntil: 0, text: {}, busy: {} };
+  var app = document.getElementById("app");
+
+  // ---------------------------------------------------------------- small helpers
+  function h(tag, attrs) {
+    var e = document.createElement(tag), i, k;
+    for (k in attrs || {}) {
+      if (k === "on") { for (i in attrs.on) e.addEventListener(i, attrs.on[i]); }
+      else if (k === "class") e.className = attrs[k];
+      else if (k === "width") e.style.width = attrs[k];
+      else if (attrs[k] === true) e.setAttribute(k, "");
+      else if (attrs[k] !== false && attrs[k] != null) e.setAttribute(k, attrs[k]);
+    }
+    for (i = 2; i < arguments.length; i++) add(e, arguments[i]);
+    return e;
+  }
+  function add(e, c) {
+    if (c == null || c === false) return;
+    if (Array.isArray(c)) c.forEach(function (x) { add(e, x); });
+    else e.appendChild(c.nodeType ? c : document.createTextNode(String(c)));
+  }
+  function show() { var f = document.createDocumentFragment(); add(f, Array.prototype.slice.call(arguments)); app.replaceChildren(f); }
+  function b64(bytes) { var s = ""; new Uint8Array(bytes).forEach(function (b) { s += String.fromCharCode(b); }); return btoa(s); }
+  function unb64(s) { return Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/").replace(/\s/g, "")), function (c) { return c.charCodeAt(0); }); }
+  function utf8(s) { return new TextEncoder().encode(s); }
+  function hex(bytes) { return Array.prototype.map.call(new Uint8Array(bytes), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
+  function toast(msg) {
+    var t = document.getElementById("toast");
+    t.textContent = msg; t.hidden = false;
+    clearTimeout(toast.t); toast.t = setTimeout(function () { t.hidden = true; }, 5000);
+  }
+  function when(s) {                         // "2026-12-22 20:00:00 +0000", the board's clock
+    var m = /^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d) ([+-]\d\d)(\d\d)$/.exec(s || "");
+    return m ? new Date(m[1] + "T" + m[2] + m[3] + ":" + m[4]) : null;
+  }
+  function ago(d) {
+    if (!d) return "never";
+    var s = Math.max(0, (Date.now() - d.getTime()) / 1000);
+    if (s < 90) return "just now";
+    if (s < 5400) return Math.round(s / 60) + " min ago";
+    if (s < 172800) return Math.round(s / 3600) + " hours ago";
+    return Math.round(s / 86400) + " days ago";
+  }
+  function span(n) {
+    n = Number(n) || 0;
+    if (n < 120) return Math.round(n) + " s";
+    if (n < 7200) return Math.round(n / 60) + " min";
+    if (n < 172800) return (n / 3600).toFixed(1) + " hours";
+    return (n / 86400).toFixed(1) + " days";
+  }
+  function ver(s) { return (String(s || "").match(/\d+/g) || []).slice(0, 4).map(Number); }
+  function verCmp(a, b) { a = ver(a); b = ver(b); for (var i = 0; i < 4; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) - (b[i] || 0); } return 0; }
+
+  // ---------------------------------------------------------------- GitHub
+  function gh(method, path, opt) {
+    opt = opt || {};
+    return fetch(API + path, {
+      method: method, cache: "no-store",
+      headers: Object.assign({ "Accept": opt.raw ? "application/vnd.github.raw+json" : "application/vnd.github+json",
+        "Authorization": "Bearer " + (opt.token || S.token), "X-GitHub-Api-Version": "2022-11-28" }, opt.body ? { "Content-Type": "application/json" } : {}),
+      body: opt.body ? JSON.stringify(opt.body) : undefined
+    }).then(function (r) {
+      if (r.status === 404 && opt.missing !== undefined) return opt.missing;
+      if (!r.ok) return r.text().then(function (t) {
+        var m = ""; try { m = JSON.parse(t).message; } catch (e) { /* not JSON */ }
+        var err = new Error(r.status === 401 ? "GitHub did not accept the token. It may have expired." : "GitHub: " + r.status + " " + (m || r.statusText));
+        err.status = r.status; throw err;
+      });
+      return opt.raw ? r.text() : (r.status === 204 ? {} : r.json());
+    }, function () { throw new Error("Could not reach GitHub. Check the connection and try again."); });
+  }
+  function repoPath(p) { return "/repos/" + S.logs + "/contents/" + p.split("/").map(encodeURIComponent).join("/"); }
+  function blob(path) {                       // text of a file in the logs repository, kept while its content is unchanged
+    var f = S.tree.find(function (t) { return t.path === path; });
+    if (!f) return Promise.resolve(null);
+    if (S.blobs[f.sha] !== undefined) return Promise.resolve(S.blobs[f.sha]);
+    return gh("GET", "/repos/" + S.logs + "/git/blobs/" + f.sha, { raw: true }).then(function (t) {
+      if (Object.keys(S.blobs).length > 400) S.blobs = {};
+      return (S.blobs[f.sha] = t);
+    });
+  }
+  function putFile(path, text, message) {
+    return gh("GET", repoPath(path), { missing: null }).then(function (cur) {
+      var body = { message: message, content: b64(utf8(text)), branch: S.branch };
+      if (cur && cur.sha) body.sha = cur.sha;
+      return gh("PUT", repoPath(path), { body: body });
+    });
+  }
+  function loadTree() {
+    return gh("GET", "/repos/" + S.logs + "/git/trees/" + encodeURIComponent(S.branch) + "?recursive=1").then(function (t) {
+      S.tree = (t.tree || []).filter(function (x) { return x.type === "blob"; });
+      var names = {};
+      S.tree.forEach(function (x) { var m = /^boards\/([^/]+)\//.exec(x.path); if (m) names[m[1]] = 1; });
+      return Promise.all(Object.keys(names).sort().map(function (n) {
+        return blob("boards/" + n + "/status.json").then(function (txt) {
+          var st = {}; try { st = JSON.parse(txt || "{}"); } catch (e) { /* a half-written file: treated as no report */ }
+          return { name: n, st: st };
+        });
+      }));
+    }).then(function (boards) { S.boards = boards; });
+  }
+
+  // ---------------------------------------------------------------- keys
+  function pbkdf(pass, salt) {
+    return crypto.subtle.importKey("raw", utf8(pass), "PBKDF2", false, ["deriveBits"]).then(function (k) {
+      return crypto.subtle.deriveBits({ name: "PBKDF2", salt: salt, iterations: ROUNDS, hash: "SHA-256" }, k, 256);
+    });
+  }
+  function signer(seed) {                     // an Ed25519 key from 32 bytes
+    var pk = new Uint8Array(48);
+    pk.set([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20]);
+    pk.set(new Uint8Array(seed), 16);
+    return crypto.subtle.importKey("pkcs8", pk, { name: "Ed25519" }, true, ["sign"]).then(function (key) {
+      return crypto.subtle.exportKey("jwk", key).then(function (j) { return { key: key, pub: b64(unb64(j.x)) }; });
+    });
+  }
+  function signSeed(pass, logs) { return pbkdf(pass, utf8("bluhour-units-sign-v1:" + logs.toLowerCase())); }
+  function open(d, pass) {                    // {token, logs, src} unlocked: make the signing key and go
+    return signSeed(pass, d.logs).then(function (seed) { return start(d, new Uint8Array(seed)); });
+  }
+  function start(d, seed) {
+    return signer(seed).then(function (k) {
+      S.token = d.token; S.logs = d.logs; S.src = d.src || ""; S.seed = seed; S.key = k.key; S.pub = k.pub;
+      sessionStorage.setItem(SESSION, JSON.stringify({ token: d.token, logs: d.logs, src: S.src, seed: b64(seed), at: Date.now() }));
+      return gh("GET", "/repos/" + S.logs);
+    }).then(function (r) {
+      if (!r.private) throw new Error("That repository is public. The units' reports must go to a private one.");
+      S.branch = r.default_branch || "main";
+      S.login = (r.owner || {}).login || "";
+      return gh("GET", repoPath("owner.json"), { raw: true, missing: null });
+    }).then(function (t) {
+      try { S.ownerKey = t ? JSON.parse(t).key : null; } catch (e) { S.ownerKey = null; }
+      if (!S.ownerKey) { S.ownerKey = S.pub; return putFile("owner.json", JSON.stringify({ key: S.pub, note: "The owner's public key for commands from the units page. Put ADMIN_KEY=<key> in each unit's /etc/bluhour/remote.conf." }, null, 1) + "\n", "Owner key for the units page"); }
+    }).then(function () {
+      document.getElementById("who").textContent = S.logs;
+      document.getElementById("lock").hidden = false;
+      S.view = "fleet";
+      return refresh();
+    });
+  }
+  function lock() {
+    sessionStorage.removeItem(SESSION);
+    clearTimeout(S.timer);
+    S.token = ""; S.seed = null; S.key = null; S.tree = []; S.blobs = {}; S.boards = []; S.text = {};
+    document.getElementById("who").textContent = "";
+    document.getElementById("lock").hidden = true;
+    loginView();
+  }
+
+  // ---------------------------------------------------------------- log in
+  function loginView(msg) {
+    var has = !!localStorage.getItem(VAULT), err = h("p", { class: "err", role: "alert" }, msg || "");
+    var pass = h("input", { type: "password", autocomplete: "current-password", id: "pass" });
+    var go = h("button", { class: "btn gold", type: "submit" }, has ? "Unlock" : "Save and open");
+    function fail(e) { err.textContent = e.message || String(e); go.disabled = false; go.textContent = has ? "Unlock" : "Save and open"; }
+    if (!window.isSecureContext || !crypto.subtle) return show(h("section", { class: "card login" }, h("h1", null, "Units"), h("p", { class: "err" }, "This page only works over https.")));
+    if (has) {
+      return show(h("form", { class: "card login", on: { submit: function (ev) {
+        ev.preventDefault(); go.disabled = true; go.textContent = "Unlocking…"; err.textContent = "";
+        var v = JSON.parse(localStorage.getItem(VAULT));
+        pbkdf(pass.value, unb64(v.salt)).then(function (bits) {
+          return crypto.subtle.importKey("raw", bits, "AES-GCM", false, ["decrypt"]);
+        }).then(function (k) {
+          return crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(v.iv) }, k, unb64(v.data)).catch(function () { throw new Error("That passphrase is not right."); });
+        }).then(function (plain) { return open(JSON.parse(new TextDecoder().decode(plain)), pass.value); }).catch(fail);
+      } } },
+        h("h1", null, "Units"),
+        h("label", null, "Passphrase", pass), err,
+        h("div", { class: "row" }, go, h("span", { class: "grow" }),
+          h("button", { class: "btn quiet", type: "button", on: { click: function () {
+            confirmBox("Forget this device?", "The saved token is removed from this browser. You will need the GitHub token and your passphrase to set it up again.", "Forget", function () { localStorage.removeItem(VAULT); loginView(); });
+          } } }, "Forget this device"))));
+    }
+    var token = h("input", { type: "password", autocomplete: "off", placeholder: "github_pat_…" });
+    var logs = h("input", { type: "text", autocomplete: "off", placeholder: "yourname/bluhour-logs", spellcheck: "false" });
+    var src = h("input", { type: "text", autocomplete: "off", placeholder: "yourname/bluhour (optional)", spellcheck: "false" });
+    var pass2 = h("input", { type: "password", autocomplete: "new-password" });
+    pass.setAttribute("autocomplete", "new-password");
+    show(h("form", { class: "card login", on: { submit: function (ev) {
+      ev.preventDefault(); err.textContent = "";
+      var d = { token: token.value.trim(), logs: logs.value.trim().replace(/^https:\/\/github\.com\//, "").replace(/\/+$/, ""), src: src.value.trim().replace(/^https:\/\/github\.com\//, "").replace(/\/+$/, "") };
+      if (!d.token || !/^[\w.-]+\/[\w.-]+$/.test(d.logs)) return fail(new Error("Fill in the token and the repository as owner/name."));
+      if (pass.value.length < 12) return fail(new Error("Use a passphrase of at least 12 characters. It is what stands between a stolen unit and your other units."));
+      if (pass.value !== pass2.value) return fail(new Error("The two passphrases are not the same."));
+      go.disabled = true; go.textContent = "Checking…";
+      var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), p = pass.value;
+      open(d, p).then(function () {
+        if (S.ownerKey !== S.pub) return;       // shown as a warning on the page; the token is still saved
+      }).then(function () { return pbkdf(p, salt); }).then(function (bits) {
+        return crypto.subtle.importKey("raw", bits, "AES-GCM", false, ["encrypt"]);
+      }).then(function (k) { return crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, k, utf8(JSON.stringify(d))); }).then(function (ct) {
+        localStorage.setItem(VAULT, JSON.stringify({ salt: b64(salt), iv: b64(iv), data: b64(ct) }));
+      }).catch(function (e) { sessionStorage.removeItem(SESSION); S.token = ""; loginView(e.message || String(e)); });
+    } } },
+      h("h1", null, "Set up this device"),
+      h("p", null, "Shown once per browser. After this, the passphrase alone opens the page."),
+      h("label", null, "GitHub token", token, h("span", { class: "hint" }, "A fine-grained token of your own that can read and write the units' private reports repository, and read the source repository if you want releases listed. Not the units' token.")),
+      h("label", null, "Reports repository", logs),
+      h("label", null, "Source repository", src),
+      h("label", null, "Passphrase", pass, h("span", { class: "hint" }, "Use the same passphrase on every device: it also makes the key that signs commands to your units. It is never stored or sent.")),
+      h("label", null, "Passphrase again", pass2), err,
+      h("div", { class: "row" }, go)));
+  }
+
+  // ---------------------------------------------------------------- what state is a unit in
+  function latestBuild() {
+    var best = "";
+    S.boards.forEach(function (b) { var u = b.st.update || {}; [u.latest_release, u.on_disk].forEach(function (v) { if (v && verCmp(v, best) > 0) best = ver(v).join("."); }); });
+    return best;
+  }
+  function stateOf(st, latest) {
+    var a = st.app || {}, u = st.update || {}, t = when(st.time);
+    if (!t) return ["bad", "No report yet"];
+    var hours = (Date.now() - t.getTime()) / 3600000;
+    if (hours > SILENT_H) return ["bad", "No report for " + (hours < 72 ? Math.floor(hours) + " hours" : Math.floor(hours / 24) + " days")];
+    if (!a.answering) return ["bad", "Lighting app not answering"];
+    if ((st.alerts || []).length) return ["bad", st.alerts.join(", ")];
+    if (u.problem) return ["bad", u.problem];
+    if (u.restart_needed) return ["warn", "Build " + u.on_disk + " installed, restart needed"];
+    var staged = (u.staged || []).filter(function (b) { return verCmp(b.build, u.on_disk) > 0; });
+    if (staged.length) return ["warn", "Build " + staged[0].build + " downloaded, waiting to be installed"];
+    if (latest && verCmp(u.on_disk || a.build, latest) < 0) return ["warn", "Latest release is " + latest + ", not downloaded yet"];
+    return ["ok", "Running well"];
+  }
+  function keyState(st) {
+    var c = st.commands || {};
+    if (!c.enabled) return "off";
+    return S.pub.slice(0, 8) === c.key ? "on" : "other";
+  }
+
+  // ---------------------------------------------------------------- all units
+  function fleetView() {
+    var latest = latestBuild(), counts = { ok: 0, warn: 0, bad: 0 };
+    var rows = S.boards.map(function (b) {
+      var s = stateOf(b.st, latest), a = b.st.app || {};
+      counts[s[0]]++;
+      return h("tr", { class: "unit", tabindex: "0", "data-unit": b.name, on: { click: function () { openUnit(b.name); }, keydown: function (e) { if (e.key === "Enter") openUnit(b.name); } } },
+        h("td", { class: "serial" }, b.name),
+        h("td", null, b.st.venue || "-"),
+        h("td", null, a.build || (b.st.update || {}).on_disk || "-"),
+        h("td", null, h("span", { class: "pill " + s[0] }, s[1])),
+        h("td", null, ago(when(b.st.time)), (b.st.session || {}).open ? h("div", { class: "sub" }, "logged on") : null),
+        h("td", null, { on: "Ready", off: "Not set up", other: "Other key" }[keyState(b.st)]));
+    });
+    show(ownerWarning(),
+      h("div", { class: "row" }, h("h1", null, "All units"), h("span", { class: "grow" }), h("button", { class: "btn small quiet", on: { click: function () { refresh(true); } } }, "Refresh")),
+      h("div", { class: "tiles" },
+        h("div", { class: "tile" }, h("b", null, S.boards.length), h("span", null, "units")),
+        h("div", { class: "tile" }, h("b", null, counts.ok), h("span", null, "running well")),
+        h("div", { class: "tile" }, h("b", null, counts.warn), h("span", null, "update waiting")),
+        h("div", { class: "tile" }, h("b", null, counts.bad), h("span", null, "need a look")),
+        h("div", { class: "tile" }, h("b", null, latest || "-"), h("span", null, "latest build seen"))),
+      S.boards.length ? h("section", { class: "card scroll" }, h("table", null,
+        h("thead", null, h("tr", null, ["Serial", "Venue", "Build", "State", "Last report", "Remote control"].map(function (t) { return h("th", null, t); }))),
+        h("tbody", null, rows)))
+        : h("section", { class: "card" }, h("p", null, "No unit has reported yet. A unit appears here after its first report: on the unit, run ", h("span", { class: "mono" }, "sudo bluhour-remote report"), ".")),
+      releasesCard(),
+      h("section", { class: "card" }, h("h2", null, "Owner key"),
+        h("p", { class: "sub" }, "A unit takes commands from this page only when this line is in its settings file, /etc/bluhour/remote.conf. Until then the page can only show what the unit reports."),
+        h("pre", { id: "ownerkey" }, "ADMIN_KEY=" + S.pub)));
+  }
+  function ownerWarning() {
+    if (!S.ownerKey || S.ownerKey === S.pub) return null;
+    return h("div", { class: "banner bad" }, "The passphrase on this device is not the one your units were set up with, so they will refuse commands sent from here. Lock, choose Forget this device, and set it up again with the original passphrase. ",
+      h("button", { class: "btn small quiet", on: { click: function () {
+        confirmBox("Use this passphrase from now on?", "Every unit will then need the new ADMIN_KEY line in its settings before it takes commands again.", "Use this one", function () {
+          putFile("owner.json", JSON.stringify({ key: S.pub }, null, 1) + "\n", "Owner key changed").then(function () { S.ownerKey = S.pub; render(); }).catch(oops);
+        });
+      } } }, "Or make this the owner key"));
+  }
+  function releasesCard() {
+    if (!S.src) return null;
+    if (!S.releases) {
+      S.releases = [];
+      gh("GET", "/repos/" + S.src + "/releases?per_page=5").then(function (r) { S.releases = r; if (S.view === "fleet") render(); }).catch(function () { S.releases = [{ name: "Could not read releases from " + S.src }]; if (S.view === "fleet") render(); });
+    }
+    return h("section", { class: "card" }, h("h2", null, "Releases"),
+      S.releases.length ? h("ul", { class: "list" }, S.releases.map(function (r) {
+        return h("li", null, h("span", null, r.name || r.tag_name || "", r.draft ? " (draft)" : ""), h("span", { class: "sub" }, r.published_at ? ago(new Date(r.published_at)) : ""));
+      })) : h("p", { class: "sub" }, "None yet."));
+  }
+
+  // ---------------------------------------------------------------- one unit
+  function unitOf(name) { return S.boards.find(function (b) { return b.name === name; }); }
+  function openUnit(name) { S.view = "unit"; S.unit = name; S.tab = "health"; S.autoUntil = 0; window.scrollTo(0, 0); render(); schedule(); }
+  function files(name, dir) {
+    var p = "boards/" + name + "/" + dir + "/";
+    return S.tree.filter(function (t) { return t.path.indexOf(p) === 0; }).map(function (t) { return t.path.slice(p.length); }).sort().reverse();
+  }
+  function pending(b) {                       // commands sent from this browser that the unit has not answered yet
+    var done = {};
+    (((b.st.commands || {}).results) || []).forEach(function (r) { done[r.id] = r; });
+    return (S.busy[b.name] || []).filter(function (c) { return !done[c.id] && c.expires * 1000 > Date.now(); });
+  }
+  function send(b, cmd, arg, life) {
+    var now = Math.floor(Date.now() / 1000);
+    var c = { id: crypto.randomUUID(), serial: b.name, cmd: cmd, arg: arg || "", issued: now, expires: now + (life || 900) };
+    var text = "bluhour-command-v1\n" + [c.serial, c.id, c.cmd, c.arg, c.issued, c.expires].join("\n");
+    return crypto.subtle.sign({ name: "Ed25519" }, S.key, utf8(text)).then(function (sig) {
+      c.sig = b64(sig);
+      return gh("GET", repoPath("boards/" + b.name + "/commands.json"), { raw: true, missing: "" });
+    }).then(function (txt) {
+      var old = []; try { old = JSON.parse(txt).commands || []; } catch (e) { /* none yet */ }
+      var done = {}; (((b.st.commands || {}).results) || []).forEach(function (r) { done[r.id] = 1; });
+      old = old.filter(function (o) { return o && !done[o.id] && o.expires > now; }).slice(-8);
+      return putFile("boards/" + b.name + "/commands.json", JSON.stringify({ commands: old.concat([c]) }, null, 1) + "\n", b.name + ": " + cmd + " asked from the units page");
+    }).then(function () {
+      (S.busy[b.name] = S.busy[b.name] || []).push(c);
+      render(); schedule(5000);
+      return c;
+    });
+  }
+  function oops(e) { toast(e.message || String(e)); if (e.status === 401) lock(); }
+  function ask(b, label, cmd, arg, opt) {
+    opt = opt || {};
+    var go = function () { send(b, cmd, arg).then(function () { toast(label + " sent to " + b.name + ". Waiting for the unit."); }).catch(oops); };
+    var lookOnly = (b.st.commands || {}).controls === "view" && LOOK.indexOf(cmd) < 0;
+    return h("button", { class: "btn" + (opt.danger ? " danger" : "") + (opt.gold ? " gold" : ""), "data-cmd": cmd, disabled: opt.disabled || lookOnly || false,
+      title: lookOnly ? "This unit is set to look-only (REMOTE_CONTROLS=view)" : null, on: { click: function () {
+      if (opt.confirm) confirmBox(label + " on " + b.name + "?", opt.confirm, label, go); else go();
+    } } }, label);
+  }
+  function confirmBox(title, text, yes, fn) {
+    var m = document.getElementById("modal");
+    function close() { m.hidden = true; m.replaceChildren(); }
+    m.replaceChildren(h("div", { class: "card", role: "dialog", "aria-modal": "true" }, h("h1", null, title), h("p", null, text),
+      h("div", { class: "row" }, h("span", { class: "grow" }), h("button", { class: "btn quiet", on: { click: close } }, "Cancel"),
+        h("button", { class: "btn gold", id: "confirm-yes", on: { click: function () { close(); fn(); } } }, yes))));
+    m.hidden = false;
+    m.querySelector("#confirm-yes").focus();
+  }
+  function dl(pairs) {
+    return h("dl", null, pairs.filter(function (p) { return p && p[1] != null && p[1] !== ""; }).map(function (p) { return [h("dt", null, p[0]), h("dd", null, p[1])]; }));
+  }
+  function meter(used, total, unit) {
+    if (!total) return "-";
+    var f = Math.max(0, Math.min(1, used / total));
+    return h("div", null, Math.round(used) + " of " + Math.round(total) + " " + unit + " used", h("div", { class: "bar" + (f > 0.92 ? " bad" : f > 0.8 ? " warn" : "") }, h("i", { width: Math.round(f * 100) + "%" })));
+  }
+
+  function unitView() {
+    var b = unitOf(S.unit);
+    if (!b) { S.view = "fleet"; return fleetView(); }
+    var st = b.st, s = stateOf(st, latestBuild()), ks = keyState(st), sess = st.session || {}, on = !!sess.open && st.detail === "full";
+    var wait = pending(b), until = when(sess.until);
+    var head = [
+      h("div", { class: "row" }, h("button", { class: "btn small quiet", id: "back", on: { click: function () { S.view = "fleet"; render(); schedule(); } } }, "← All units")),
+      h("div", { class: "row" }, h("h1", null, b.name), h("span", { class: "sub" }, st.venue || ""), h("span", { class: "pill " + s[0] }, s[1]), h("span", { class: "grow" }),
+        h("span", { class: "sub" }, "Last report " + ago(when(st.time)))),
+      ownerWarning()];
+    if (wait.length) head.push(h("div", { class: "banner info", id: "waiting" }, "Waiting for the unit: " + wait.map(function (c) { return c.cmd; }).join(", ") +
+      ". A unit that is not logged on looks for commands every " + ((st.commands || {}).check_min || 2) + " minutes; a logged on unit, every few seconds."));
+    var last = (((st.commands || {}).results) || []).slice(-1)[0];
+    if (last && (S.busy[b.name] || []).some(function (c) { return c.id === last.id; }))
+      head.push(h("div", { class: "banner " + (last.ok ? "info" : "bad"), id: "lastresult" }, (last.ok ? "Done: " : "Did not work: ") + last.cmd + ". " + last.msg));
+
+    if (!on) {
+      var body;
+      if (ks === "off") body = h("section", { class: "card" }, h("h2", null, "Remote control is not set up on this unit"),
+        h("p", null, "Add this line to /etc/bluhour/remote.conf on the unit (over SSH, or at the venue). It takes effect within a couple of minutes, with no restart."),
+        h("pre", null, "ADMIN_KEY=" + S.pub),
+        h("p", { class: "sub" }, "Until then this page shows what the unit reports and nothing can be sent to it."));
+      else if (ks === "other") body = h("section", { class: "card" }, h("h2", null, "This unit answers to a different owner key"),
+        h("p", null, "Its settings hold an ADMIN_KEY made from another passphrase. Replace that line on the unit with this one:"), h("pre", null, "ADMIN_KEY=" + S.pub));
+      else body = h("section", { class: "card" }, h("h2", null, "Not logged on"),
+        h("p", null, "Until you log on, this unit sends only its build, whether it is well and whether an update is waiting. Logging on asks it for the full picture: hardware, numbers, logs, and the controls."),
+        h("div", { class: "row" }, ask(b, "Log on", "session", "30", { gold: true, disabled: wait.some(function (c) { return c.cmd === "session"; }) }),
+          h("span", { class: "sub" }, "The unit picks this up within about " + ((st.commands || {}).check_min || 2) + " minutes and stays logged on for 30.")));
+      return show(head, body, st.detail === "full" && when(st.time) ? [h("p", { class: "sub" }, "As of its last report:"), healthTab(b)] : smallCard(st), historyCard(b));
+    }
+    // logged on: keep it open while this page is being used, for at most two hours without a click
+    if (!S.autoUntil) S.autoUntil = Date.now() + 2 * 3600000;
+    if (until && until.getTime() - Date.now() < 8 * 60000 && Date.now() < S.autoUntil && !document.hidden && !wait.some(function (c) { return c.cmd === "session"; }))
+      send(b, "session", "30").catch(oops);
+    var tabs = [["health", "Health"], ["control", "Update and restart"], ["diag", "Diagnostics"], ["logs", "Logs"], ["shows", "Shows"], ["history", "History"]];
+    show(head,
+      h("div", { class: "row" }, h("span", { class: "pill ok", id: "loggedon" }, "Logged on" + (until ? " until " + until.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "")),
+        h("span", { class: "grow" }), ask(b, "Log off", "logoff", "", {})),
+      h("div", { class: "tabs", role: "tablist" }, tabs.map(function (t) {
+        return h("button", { role: "tab", "aria-selected": String(S.tab === t[0]), "data-tab": t[0], on: { click: function () { S.tab = t[0]; render(); } } }, t[1]);
+      })),
+      { health: healthTab, control: controlTab, diag: diagTab, logs: logsTab, shows: showsTab, history: historyCard }[S.tab](b));
+  }
+  function smallCard(st) {
+    var u = st.update || {}, a = st.app || {};
+    return h("section", { class: "card" }, h("h2", null, "What the unit last reported"), dl([
+      ["Build running", a.build], ["Lighting app", a.answering ? "answering" : "not answering"], ["Faults", (st.alerts || []).join(", ") || "none"],
+      ["Build installed", u.on_disk], ["Waiting to install", (u.staged || []).map(function (x) { return x.build; }).join(", ")], ["Latest release", u.latest_release],
+      ["Last update event", u.last], ["Reported", st.time]]));
+  }
+  function healthTab(b) {
+    var st = b.st, a = st.app || {}, i = a.info || {}, t = a.timing || {}, y = st.system || {}, hw = st.hardware || {}, d = y.disk || {}, ip = st.remote_login;
+    var scheme = i.tls ? "https" : "http";
+    return h("div", { class: "grid" },
+      h("section", { class: "card" }, h("h2", null, "Lighting"), dl([
+        ["Build", a.build], ["App", a.answering ? "answering, up " + span(i.uptime_s) : "NOT ANSWERING"], ["Lights patched", a.lights],
+        ["DMX", i.link ? i.link : (i.mcu === false ? "DMX chip not answering" : "connected")], ["DMX chip", i.mcu_uptime != null ? "up " + span(i.mcu_uptime) + ", restarted " + (i.mcu_restarts || 0) + " times" : null],
+        ["Frame rate", t.fps != null ? t.fps + " per second, " + t.frame_ms + " ms a frame" : null], ["Late frames", t.late_frames], ["Send errors", i.send_errors ? i.send_errors + " (" + (i.last_send_error || "") + ")" : 0],
+        ["Engine restarts", i.watchdog_restarts], ["Screens connected", i.panels], ["Universes", (i.universes || []).map(function (u) { return u.name || u.id; }).join(", ")],
+        ["Secure mode", i.tls ? "on" : "off"], ["Certificate", i.cert ? [i.cert.state, i.cert.name, i.cert.expires, i.cert.error].filter(Boolean).join(", ") : null]])),
+      h("section", { class: "card" }, h("h2", null, "Board"), dl([
+        ["Up for", span(y.uptime_s)], ["Load", (y.load || []).join("  ")], ["Temperature", y.temp_c != null ? y.temp_c.toFixed(1) + " °C" : null],
+        ["Memory", meter((y.mem_total_mb || 0) - (y.mem_free_mb || 0), y.mem_total_mb, "MB")], ["Storage", meter(((d.total_mb || 0) - (d.free_mb || 0)) / 1024, (d.total_mb || 0) / 1024, "GB")],
+        ["Programs", (st.containers || []).map(function (c) { return c.name + ": " + c.status; }).join("; ")], ["Board's clock", st.time]])),
+      h("section", { class: "card" }, h("h2", null, "Network"), dl([
+        ["Addresses", (st.addresses || []).map(function (x) { return x["if"] + " " + x.addr; }).join(", ")], ["Host name", st.host],
+        ["Remote login", ip ? h("span", null, h("span", { class: "mono" }, ip), " ", h("a", { href: scheme + "://" + ip + ":7000", target: "_blank", rel: "noopener noreferrer" }, "open the panel"), h("div", { class: "sub mono" }, "ssh arduino@" + ip)) : "Tailscale is not set up on this unit"]]),
+        h("p", { class: "sub" }, "The panel link and SSH work from a device signed in to your Tailscale.")),
+      h("section", { class: "card" }, h("h2", null, "Hardware"), dl([
+        ["Serial", st.serial || b.name], ["Model", hw.model], ["Processor serial", hw.processor_serial], ["System id", hw.system_id],
+        ["Network cards", Object.keys(hw.network_cards || {}).map(function (k) { return k + " " + hw.network_cards[k]; }).join(", ")], ["Service version", st.service]])));
+  }
+  function controlTab(b) {
+    var u = b.st.update || {}, a = b.st.app || {}, staged = (u.staged || []).filter(function (x) { return verCmp(x.build, u.on_disk) > 0; });
+    return h("div", { class: "grid" },
+      h("section", { class: "card" }, h("h2", null, "Update"), dl([
+        ["Running", a.build], ["Installed", u.on_disk], ["Downloaded, waiting", staged.map(function (x) { return x.build; }).join(", ") || "nothing"], ["Latest release", u.latest_release],
+        ["Earlier build kept", u.previous], ["Problem", u.problem]]),
+        u.restart_needed ? h("div", { class: "banner" }, "Build " + u.on_disk + " is installed and starts when the app is restarted.") : null,
+        h("div", { class: "row" }, ask(b, "Check for update", "check"),
+          ask(b, "Install waiting build", "install", "", { gold: true, disabled: !staged.length, confirm: "The build is put in place now and starts running at the next restart of the app. The lights are not interrupted by the install itself." }),
+          ask(b, "Go back a build", "undo", "", { disabled: !u.previous, confirm: "The earlier build is put back. It starts running at the next restart of the app." }))),
+      h("section", { class: "card" }, h("h2", null, "Restart"),
+        h("p", { class: "sub" }, "Restarting the app takes a few seconds; the DMX chip holds the last look meanwhile. Restarting the whole board takes about a minute, and what the lights do during it has not been measured yet."),
+        h("div", { class: "row" },
+          ask(b, "Restart the app", "restart", "", { confirm: "The lighting app stops for a few seconds. Lights hold their last look and what was playing comes back." }),
+          ask(b, "Restart the board", "reboot", "", { danger: true, confirm: "The whole unit restarts. Expect it to be away for about a minute. Do not do this during a show." }),
+          ask(b, "Report now", "report"))));
+  }
+  function viewer(key, path, empty) {          // a text file from the repository, with a filter box
+    var pre = h("pre", { id: "viewer" }, "Loading…"), box = h("input", { type: "search", placeholder: "Show only lines containing…", "aria-label": "Filter lines" });
+    function paint(t) {
+      var q = box.value.toLowerCase(), lines = (t || "").split("\n");
+      if (q) lines = lines.filter(function (l) { return l.toLowerCase().indexOf(q) >= 0; });
+      pre.textContent = lines.slice(-3000).join("\n") || empty || "Nothing.";
+      pre.scrollTop = pre.scrollHeight;
+    }
+    box.value = S.text[key] || "";
+    box.addEventListener("input", function () { S.text[key] = box.value; blob(path).then(paint); });
+    blob(path).then(paint).catch(oops);
+    return [box, pre];
+  }
+  function picker(b, dir, key, label) {
+    var list = files(b.name, dir);
+    if (!list.length) return { name: "", el: null };
+    if (list.indexOf(S.text[key]) < 0) S.text[key] = list[0];
+    var sel = h("select", { "aria-label": label, on: { change: function () { S.text[key] = sel.value; render(); } } }, list.map(function (n) { return h("option", { value: n, selected: n === S.text[key] }, n); }));
+    return { name: S.text[key], el: sel };
+  }
+  function diagTab(b) {
+    var p = picker(b, "diag", "diag:" + b.name, "Diagnostics run");
+    return h("section", { class: "card" }, h("h2", null, "Diagnostics"),
+      h("p", { class: "sub" }, "One run collects the board's recent log at every level, its network, storage, memory, services and the last lines of each program. Passwords, PINs and keys are masked on the unit before anything is sent."),
+      h("div", { class: "row" }, ask(b, "Run diagnostics", "diag", "", { gold: true }), p.el),
+      p.name ? viewer("f:diag", "boards/" + b.name + "/diag/" + p.name) : h("p", { class: "sub" }, "No run yet."));
+  }
+  function logsTab(b) {
+    var p = picker(b, "logs", "logs:" + b.name, "Day");
+    return h("section", { class: "card" }, h("h2", null, "Logs"),
+      h("p", { class: "sub" }, "The lighting app's output and the board's warnings, by day. They are sent only while you are logged on, and the unit keeps two weeks."),
+      h("div", { class: "row" }, p.el, ask(b, "Fetch newest lines", "report")),
+      p.name ? viewer("f:logs", "boards/" + b.name + "/logs/" + p.name) : h("p", { class: "sub" }, "No log has arrived yet. It follows within a minute or two of logging on."));
+  }
+  function showsTab(b) {
+    var list = files(b.name, "shows"), file = h("input", { type: "file", accept: ".json,application/json", id: "showfile" }), err = h("p", { class: "err" });
+    function load(run) {
+      var f = file.files[0];
+      if (!f) { err.textContent = "Choose a show file first."; return; }
+      if (f.size > 4 * 1024 * 1024) { err.textContent = "That file is too large to be a show."; return; }
+      f.arrayBuffer().then(function (buf) {
+        var d; try { d = JSON.parse(new TextDecoder().decode(buf)); } catch (e) { d = null; }
+        if (!d || !d.version || Array.isArray(d)) throw new Error("That file is not a BluHour show.");
+        return crypto.subtle.digest("SHA-256", buf).then(function (dg) {
+          var name = hex(dg);
+          return gh("GET", repoPath("boards/" + b.name + "/load/" + name + ".json"), { missing: null }).then(function (cur) {
+            if (cur) return;
+            return gh("PUT", repoPath("boards/" + b.name + "/load/" + name + ".json"), { body: { message: b.name + ": show to load", content: b64(buf), branch: S.branch } });
+          }).then(function () { return send(b, "show-load", name + (run ? "-run" : "")); });
+        });
+      }).then(function () { toast("Show sent to " + b.name + ". Waiting for the unit."); }).catch(function (e) { err.textContent = e.message || String(e); });
+    }
+    return h("div", { class: "grid" },
+      h("section", { class: "card" }, h("h2", null, "Export"),
+        h("p", { class: "sub" }, "Copies the running show from the unit to your private repository, without its PIN."),
+        h("div", { class: "row" }, ask(b, "Export the running show", "show-export", "", { gold: true })),
+        list.length ? h("ul", { class: "list", id: "exports" }, list.slice(0, 12).map(function (n) {
+          return h("li", null, h("span", { class: "mono" }, n), h("button", { class: "btn small", on: { click: function () {
+            blob("boards/" + b.name + "/shows/" + n).then(function (t) {
+              var a = h("a", { href: URL.createObjectURL(new Blob([t], { type: "application/json" })), download: b.name + "-show-" + n });
+              document.body.appendChild(a); a.click(); a.remove();
+            }).catch(oops);
+          } } }, "Download"));
+        })) : h("p", { class: "sub" }, "Nothing exported yet.")),
+      h("section", { class: "card" }, h("h2", null, "Load"),
+        h("p", { class: "sub" }, "Sends a show file to the unit. Adding it to the saved shows changes nothing that is running: it appears in the panel's show list, ready to open. Loading and running replaces the running show and restarts the app; the show it replaces is kept as \"Before remote load\". The unit's PIN is never changed."),
+        file, err,
+        h("div", { class: "row" }, h("button", { class: "btn gold", id: "load-save", on: { click: function () { load(false); } } }, "Add to saved shows"),
+          h("button", { class: "btn danger", id: "load-run", on: { click: function () { if (!file.files[0]) { err.textContent = "Choose a show file first."; return; } confirmBox("Load and run on " + b.name + "?", "The running show is replaced and the app restarts. Do not do this during a show.", "Load and run", function () { load(true); }); } } }, "Load and run now"))));
+  }
+  function historyCard(b) {
+    var res = (((b.st.commands || {}).results) || []).slice().reverse();
+    return h("div", { class: "grid" },
+      h("section", { class: "card" }, h("h2", null, "Update history"), viewer("f:hist", "boards/" + b.name + "/updates.log", "No events yet.")),
+      h("section", { class: "card" }, h("h2", null, "Commands from this page"),
+        res.length ? h("ul", { class: "list", id: "results" }, res.map(function (r) {
+          return h("li", null, h("span", null, h("b", null, r.cmd), " ", r.ok ? "" : "did not work: ", r.msg), h("span", { class: "sub" }, r.time));
+        })) : h("p", { class: "sub" }, "None yet.")));
+  }
+
+  // ---------------------------------------------------------------- refresh loop
+  function render() { if (!S.token) return; if (S.view === "unit") unitView(); else fleetView(); }
+  function typing() { var a = document.activeElement; return a && (a.tagName === "INPUT" || a.tagName === "SELECT") && app.contains(a) && (a.type !== "file" ? a.value : a.files.length); }
+  function refresh(manual) {
+    return loadTree().then(function () { if (manual || !typing()) render(); schedule(); }).catch(function (e) { oops(e); if (S.token) schedule(60000); });
+  }
+  function schedule(ms) {
+    clearTimeout(S.timer);
+    if (!S.token) return;
+    var b = S.view === "unit" && unitOf(S.unit), fast = b && ((b.st.session || {}).open || pending(b).length);
+    S.timer = setTimeout(function () {
+      if (Date.now() - S.lastTouch > IDLE_LOCK_MIN * 60000) return lock();
+      if (document.hidden) return schedule(30000);
+      refresh();
+    }, ms || (fast ? 10000 : 60000));
+  }
+  ["pointerdown", "keydown"].forEach(function (ev) { document.addEventListener(ev, function () { S.lastTouch = Date.now(); }, true); });
+  document.getElementById("lock").addEventListener("click", lock);
+
+  var saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem(SESSION)); } catch (e) { saved = null; }
+  if (saved && saved.token && Date.now() - saved.at < IDLE_LOCK_MIN * 60000) {
+    show(h("p", { class: "sub" }, "Opening…"));
+    start(saved, unb64(saved.seed)).catch(function (e) { sessionStorage.removeItem(SESSION); S.token = ""; loginView(e.message); });
+  } else loginView();
+})();
