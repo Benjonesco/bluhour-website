@@ -37,6 +37,10 @@ src = src.replace("<head>", '<head>\n<script src="demo-show.js"></script>', 1)
 src = src.replace("<title>BluHour</title>", "<title>BluHour live demo</title>", 1)
 i = src.rindex("</script>")
 src = src[:i] + HOOK + src[i:]
+# the public demo names no internal parts: plain words for the audio input
+for old, new in (("the UNO Media Carrier", "the controller"), ("UNO Media Carrier", "controller"), ("Media Carrier mic jack", "mic jack"),
+                 ("the Media Carrier", "the controller"), ("Media Carrier", "controller")):
+    src = src.replace(old, new)
 src = src.replace("Dev" + "olve", "a venue")   # code comments name the first install
 out.write_text(src, encoding="utf-8")
 print("wrote", out, len(src), "bytes")
