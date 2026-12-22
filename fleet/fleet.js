@@ -266,6 +266,12 @@
     if (latest && verCmp(u.on_disk || a.build, latest) < 0) return ["warn", "Latest release is " + latest + ", not downloaded yet"];
     return ["ok", "Running well"];
   }
+  function every(st) {                        // how often this unit looks for commands: check_s on newer units, check_min on older ones
+    var c = st.commands || {}, sec = Number(c.check_s) || (Number(c.check_min) || 2) * 60;
+    if (sec < 90) return Math.round(sec) + " seconds";
+    var m = Math.round(sec / 60);
+    return m + (m === 1 ? " minute" : " minutes");
+  }
   function keyState(st) {
     var c = st.commands || {};
     if (!c.enabled) return "off";
@@ -418,7 +424,7 @@
         h("span", { class: "sub" }, "Last report " + ago(when(st.time)))),
       ownerWarning()];
     if (wait.length) head.push(h("div", { class: "banner info", id: "waiting" }, "Waiting for the unit: " + wait.map(function (c) { return c.cmd; }).join(", ") +
-      ". A unit that is not logged on looks for commands every " + ((st.commands || {}).check_min || 2) + " minutes; a logged on unit, every few seconds."));
+      ". A unit that is not logged on looks for commands every " + every(st) + "; a logged on unit, every few seconds."));
     var last = (((st.commands || {}).results) || []).slice(-1)[0];
     if (last && (S.busy[b.name] || []).some(function (c) { return c.id === last.id; }))
       head.push(h("div", { class: "banner " + (last.ok ? "info" : "bad"), id: "lastresult" }, (last.ok ? "Done: " : "Did not work: ") + last.cmd + ". " + last.msg));
@@ -434,7 +440,7 @@
       else body = h("section", { class: "card" }, h("h2", null, "Not logged on"),
         h("p", null, "Until you log on, this unit sends only its build, whether it is well and whether an update is waiting. Logging on asks it for the full picture: hardware, numbers, logs, and the controls."),
         h("div", { class: "row" }, ask(b, "Log on", "session", "30", { gold: true, disabled: wait.some(function (c) { return c.cmd === "session"; }) }),
-          h("span", { class: "sub" }, "The unit picks this up within about " + ((st.commands || {}).check_min || 2) + " minutes and stays logged on for 30.")));
+          h("span", { class: "sub" }, "The unit picks this up within about " + every(st) + " and stays logged on for 30 minutes.")));
       return show(head, body, st.detail === "full" && when(st.time) ? [h("p", { class: "sub" }, "As of its last report:"), healthTab(b)] : smallCard(st), historyCard(b));
     }
     // logged on: keep it open while this page is being used, for at most two hours without a click
