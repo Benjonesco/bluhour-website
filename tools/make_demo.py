@@ -18,6 +18,8 @@ out = pathlib.Path(__file__).resolve().parent.parent / "demo" / "index.html"
 
 HOOK = r"""
 /* website demo: the page around the demo can ask it to listen. Audio is analysed in the browser and never leaves it. */
+/* website demo: the Custom tab on Home opens on the panel's own suggested layout (colored buttons under headings) in place of an empty screen */
+if (window.__DEMO_SHOW && !(show.myScreen || []).length) { try { show.myScreen = mineStarter().filter(it => it.k === 'head' || mineButton(it)); } catch (e) {} }
 /* website demo: start on a lively look so the room is lit and the moving heads are aimed around it, unless the visitor already changed things */
 if (window.__DEMO_SHOW && !window.__DEMO_NO_START && !live.look) { try { const l0 = show.looks.find(l => l.id === window.__DEMO_SHOW.startLook); if (l0) { applyLook(l0); live.look = l0.id; renderMain(); } } catch (e) {} }
 /* website demo: opened full screen (not inside the site's frame), it offers a way back to the site */
