@@ -378,3 +378,5 @@ main>.news:first-child{border-top:0}
 @media (max-width:860px){.news-in{grid-template-columns:1fr}}
 @media (max-width:480px){.news-row{flex-direction:column}.news-topics legend{float:none;width:100%;margin-bottom:4px}}
 @media (prefers-reduced-motion:reduce){.news-topics span{transition:none}}
+/* the narrowest phones (320px wide): keep all four nav links and the long email button inside the screen */
+@media (max-width:350px){.nav-links{gap:9px}.nav-links a{font-size:12px}.contact-actions .btn{font-size:14px;padding:13px 16px;max-width:100%}}
