@@ -52,7 +52,7 @@
     <ul>
       <li>The website has no cookies, no analytics and no advertising.</li>
       <li>The newsletter keeps your email address and the topics you chose, and nothing else. You can unsubscribe from any email.</li>
-      <li>A BluHour unit sends us a small health report so we can support it. Your show, your PIN, your Wi-Fi password and the sound in your room stay on the unit.</li>
+      <li>A BluHour unit sends us a small health report so we can support it, and a nightly backup of your show so it can be restored. Your PIN, your Wi-Fi password and the sound in your room stay on the unit.</li>
       <li>We don't sell personal information, and we don't share it for advertising.</li>
     </ul>
 
@@ -85,7 +85,7 @@
 
     <h3>What stays on the unit</h3>
     <ul>
-      <li>Your show: the lights, looks, groups, schedule and settings. It leaves only if you export it yourself, or if support exports it while helping you.</li>
+      <li>Your show: the lights, looks, groups, schedule and settings. It leaves the unit if you export it yourself, if support exports it while helping you, or in the nightly backup described below.</li>
       <li>Your setup PIN and your Wi-Fi password. These are never sent.</li>
       <li>What is playing, and the sound from the microphone. Sound is analyzed on the unit to drive the lights and is not sent to us.</li>
     </ul>
@@ -101,6 +101,10 @@
     <h3>Problem reports</h3>
     <p>When someone taps Report a problem on a panel, the unit sends what they typed, the topic they picked, their name and contact details if they chose to add them, which screen and device they were on, and the unit's serial number, venue name and software version. A fuller health report and the recent logs follow, so support can look into it without asking you for more.</p>
 
+    <h3>The nightly show backup</h3>
+    <p><mark>to confirm: this starts with the build that adds nightly backups, and whether it is on by default</mark></p>
+    <p>Once a night, if your show changed that day, the unit sends a copy of it to BluHour so it can be put on a replacement if the unit fails. The copy holds your lights and where they hang, your looks, groups and effects, your schedule times and the venue location used for sunrise and sunset. It never holds your setup PIN. It is kept in the same private store as the health reports, described below. Ask us and we will switch the backup off for your unit, or delete the copies we hold.</p>
+
     <h3>Software updates</h3>
     <p>A unit checks GitHub for new BluHour builds and downloads them. GitHub receives the unit's IP address when it does.</p>
 
@@ -108,7 +112,7 @@
     <p>So that panels open without a browser warning, each unit registers with our name service. The service keeps a random name for the unit, the unit's address on your own network (a private address that only works inside the venue), its serial number and the short address you chose, if any. The unit then gets a security certificate from Let's Encrypt for its random name. Certificates are listed in public logs, so that random name is public. It does not include your venue's name.</p>
 
     <h3>Where unit information is kept</h3>
-    <p>Health reports, logs, problem reports and exported shows are kept in a private repository on GitHub that only BluHour can open. <mark>to confirm: how long reports, logs and problem reports are kept</mark></p>
+    <p>Health reports, logs, problem reports, show backups and exported shows are kept in a private repository on GitHub. BluHour opens it to support your unit. It is not encrypted there, so GitHub, as the host, is technically able to read it. Each BluHour unit also holds an access key to that repository so that it can send its reports. If a unit is stolen we cancel its key. <mark>to confirm: how long reports, logs, backups and problem reports are kept</mark></p>
 
     <h2>Who else handles this information</h2>
     <ul>
@@ -124,6 +128,7 @@
     <ul>
       <li>Unsubscribe from the newsletter with the link in any email.</li>
       <li>Ask what we hold about you or your venue, or ask us to correct or delete it, by emailing <a href="mailto:info@bluhourdmx.com?subject=Privacy">info@bluhourdmx.com</a>.</li>
+      <li>Ask us to switch off the nightly show backup for your unit.</li>
     </ul>
 
     <h2>Changes to this page</h2>
@@ -136,7 +141,7 @@
 <footer class="foot">
   <img src="assets/logo.svg" alt="BluHour" width="115" height="30">
   <p>&copy; 2026 Ben Jones Productions. All rights reserved. Panel screens show a made-up demo venue.</p>
-  <p class="foot-links"><a href="index.html">Home</a><a href="features.html">What it does</a><a href="getting-started.html">Getting started</a><a href="live-demo.html">Live demo</a><a href="support.html">Support</a><a href="contact.html">Contact</a><a href="subscribe.html">Newsletter</a><a href="privacy.html">Privacy</a></p>
+  <p class="foot-links"><a href="index.html">Home</a><a href="features.html">What it does</a><a href="getting-started.html">Getting started</a><a href="live-demo.html">Live demo</a><a href="support.html">Support</a><a href="contact.html">Contact</a><a href="subscribe.html">Newsletter</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="warranty.html">Warranty</a></p>
 </footer>
 
 <script src="js/site.js?v=28"></script>
