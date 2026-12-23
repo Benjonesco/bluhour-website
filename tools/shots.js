@@ -37,7 +37,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
   await sec('stage'); await tap('Main room'); await tap('Show crowd'); await sleep(9000); await shot('stage-inside'); await crop('inside');
   await look('Afterglow'); await sec('stage'); await tap('Sky lounge'); await sleep(7000); await shot('stage-tent'); await crop('tent');
   await look('Peak Hour');
-  for (const s of ['design', 'sound', 'faders', 'overrides', 'lab']) { await sec(s); await sleep(1500); await shot(s); }
+  for (const s of ['design', 'sound', 'faders', 'overrides', 'oneone', 'lab']) { await sec(s); await sleep(1500); await shot(s); }
   /* the Lab's other two tabs, for the schedule walk-through on the What it does page */
   const part = n => sharp(`${n}.webp`, { x: 168, y: 84, width: 1112, height: 624 });
   await part('lab-effects'); await tap('Sequences'); await sleep(800); await part('lab-sequences'); await tap('Schedule'); await sleep(1200); await part('lab-schedule');
