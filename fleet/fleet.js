@@ -14,7 +14,7 @@
   var ROUNDS = 600000, IDLE_LOCK_MIN = 30, SILENT_H = 3;
   var S = { token: "", logs: "", src: "", seed: null, key: null, pub: "", login: "", branch: "",
             tree: [], blobs: {}, boards: [], view: "fleet", unit: "", tab: "health", timer: 0, lastTouch: Date.now(),
-            ownerKey: null, releases: null, offered: {}, flight: {}, autoUntil: 0, text: {}, busy: {} };
+            ownerKey: null, releases: null, relAt: 0, relErr: "", offered: {}, flight: {}, autoUntil: 0, text: {}, busy: {} };
   var TOPICS = { lights: "Lights not responding", color: "Wrong colors or levels", panel: "Screen slow or stuck", connect: "Cannot connect a phone or tablet", sound: "Sound reactive not working", other: "Something else" };
   var app = document.getElementById("app");
 
@@ -277,7 +277,7 @@
   function lock() {
     sessionStorage.removeItem(SESSION);
     clearTimeout(S.timer);
-    S.token = ""; S.seed = null; S.key = null; S.tree = []; S.blobs = {}; S.boards = []; S.text = {}; S.wantUnit = "";
+    S.releases = null; S.relAt = 0; S.relErr = ""; S.token = ""; S.seed = null; S.key = null; S.tree = []; S.blobs = {}; S.boards = []; S.text = {}; S.wantUnit = "";
     document.getElementById("who").textContent = "";
     document.getElementById("lock").hidden = true;
     loginView();
@@ -374,6 +374,26 @@
     S.boards.forEach(function (b) { var u = b.st.update || {}; [u.latest_release, u.on_disk].forEach(function (v) { if (v && verCmp(v, best) > 0) best = ver(v).join("."); }); });
     return best;
   }
+  function loadReleases() {                   // the source repository's releases, read at most every ten minutes
+    if (!S.src || !S.token || Date.now() - S.relAt < 600000) return;
+    S.relAt = Date.now();
+    gh("GET", "/repos/" + S.src + "/releases?per_page=15").then(function (r) { S.releases = Array.isArray(r) ? r : []; S.relErr = ""; }, function (e) { S.relErr = e.message || "could not be read"; })
+      .then(function () { if (S.token && !typing() && document.getElementById("modal").hidden) render(); });
+  }
+  function zipBuild(r) {                       // the build a release carries, from its BluHour-app-vX.zip
+    var a = (r.assets || []).filter(function (x) { return /^BluHour-app-v[0-9][0-9.]*\.zip$/i.test(x.name || ""); })[0];
+    return a ? ver(a.name).join(".") : "";
+  }
+  function released(st) {                      // the build this unit would fetch: the latest release, or on a test unit the newest pre-release too
+    var rels = (S.releases || []).filter(function (r) { return !r.draft && zipBuild(r); });
+    if (st.channel === "test") return rels.map(zipBuild).sort(verCmp).pop() || "";
+    rels = rels.filter(function (r) { return !r.prerelease; });
+    return rels.length ? zipBuild(rels[0]) : "";
+  }
+  function newer(st) {                         // a released build this unit has neither installed nor downloaded
+    var u = st.update || {}, have = [u.on_disk || (st.app || {}).build].concat((u.staged || []).map(function (x) { return x.build; })), r = released(st);
+    return r && have[0] && have.every(function (v) { return !v || verCmp(v, r) < 0; }) ? r : "";
+  }
   function stateOf(st, latest) {
     var a = st.app || {}, u = st.update || {}, t = when(st.time);
     if (!t) return ["bad", "No report yet"];
@@ -385,6 +405,7 @@
     if (u.restart_needed) return ["warn", "Build " + u.on_disk + " installed, restart needed"];
     var staged = (u.staged || []).filter(function (b) { return verCmp(b.build, u.on_disk) > 0; });
     if (staged.length) return ["warn", "Build " + staged[0].build + " downloaded, waiting to be installed"];
+    if (newer(st)) return ["warn", "Build " + newer(st) + " is available, not downloaded yet"];
     if (latest && verCmp(u.on_disk || a.build, latest) < 0) return ["warn", "Latest release is " + latest + ", not downloaded yet"];
     return ["ok", "Running well"];
   }
@@ -471,12 +492,12 @@
   }
   function releasesCard() {
     if (!S.src) return null;
-    if (!S.releases) {
-      S.releases = [];
-      gh("GET", "/repos/" + S.src + "/releases?per_page=5").then(function (r) { S.releases = r; if (S.view === "fleet") render(); }).catch(function () { S.releases = [{ name: "Could not read releases from " + S.src }]; if (S.view === "fleet") render(); });
-    }
+    loadReleases();
+    if (S.relErr) return h("section", { class: "card" }, h("h2", null, "Releases"), h("p", { class: "sub", id: "relerr" }, "Could not read releases from " + S.src + " (" + S.relErr +
+      "). The token needs Contents: Read-only on that repository. Until then units are asked to look for themselves when you open them."));
+    if (!S.releases) return h("section", { class: "card" }, h("h2", null, "Releases"), h("p", { class: "sub" }, "Loading…"));
     return h("section", { class: "card" }, h("h2", null, "Releases"),
-      S.releases.length ? h("ul", { class: "list" }, S.releases.map(function (r) {
+      S.releases.length ? h("ul", { class: "list" }, S.releases.slice(0, 5).map(function (r) {
         return h("li", null, h("span", null, r.name || r.tag_name || "", r.draft ? " (draft)" : ""), h("span", { class: "sub" }, r.published_at ? ago(new Date(r.published_at)) : ""));
       })) : h("p", { class: "sub" }, "None yet."));
   }
@@ -571,7 +592,8 @@
     if (last && !stale && (S.busy[b.name] || []).some(function (c) { return c.id === last.id; }))
       head.push(h("div", { class: "banner " + (last.ok ? "info" : "bad"), id: "lastresult" }, (last.ok ? "Done: " : "Did not work: ") + last.cmd + ". " + last.msg));
 
-    if (ks === "on") offer(b);                 // the install and restart prompts, logged on or not
+    loadReleases();
+    if (ks === "on") { autoCheck(b); offer(b); }                 // the install and restart prompts, logged on or not
     if (!on) {
       var body;
       if (ks === "off") body = h("section", { class: "card" }, h("h2", null, "Remote control is not set up on this unit"),
@@ -610,6 +632,18 @@
     if (list.indexOf(key) < 0) list.push(key);
     try { localStorage.setItem("bluhour.units.asked", JSON.stringify(list.slice(-60))); } catch (e) { /* private browsing: asked again after a reload */ }
   }
+  function autoCheck(b) {                      // ask the unit to fetch a new build by itself: once per build, never on every refresh
+    var u = b.st.update || {}, n = newer(b.st), key;
+    if (!S.src) return;
+    if (S.relErr) key = "check:" + b.name + ":h" + Math.floor(Date.now() / 3600000);      // releases unreadable here: at most once an hour
+    else if (S.releases && n) key = "check:" + b.name + ":" + n;
+    else return;
+    if (u.restart_needed || asked(key) || S.flight[b.name + ":check"] || pending(b).some(function (c) { return c.cmd === "check" || c.cmd === "install"; })) return;
+    asked(key, true);
+    setTimeout(function () {
+      send(b, "check", "").then(function () { toast(n ? "Build " + n + " is out. " + b.name + " has been asked to download it." : b.name + " has been asked to look for an update."); }).catch(function () { /* the button is still there */ });
+    }, 0);
+  }
   function offer(b) {
     var u = b.st.update || {}, mine = {}, modal = document.getElementById("modal");
     if (!modal.hidden) return;
@@ -623,7 +657,8 @@
       if (installed) S.offered[installed.id] = 1;
       confirmBox("Restart the app on " + b.name + " now?", "Build " + u.on_disk + " is installed and starts running when the lighting app restarts. The lights may blip for a moment while it restarts, then what was playing comes back. Best not during a show. Nothing restarts unless you choose it: Later leaves it for the Restart the app button.", "Restart the app",
         function () { send(b, "restart", "").then(function () { toast("Restart sent to " + b.name + ". Waiting for the unit."); }).catch(oops); }, "Later");
-    } else if (checked && staged.length) {
+    } else if (staged.length && (b.st.commands || {}).controls !== "view" && (checked || !asked("install:" + b.name + ":" + staged[0].build)) && !pending(b).some(function (c) { return c.cmd === "install"; })) {
+      asked("install:" + b.name + ":" + staged[0].build, true);
       res.forEach(function (r) { if (r.cmd === "check") S.offered[r.id] = 1; });
       confirmBox("Install build " + staged[0].build + " on " + b.name + "?", "Build " + staged[0].build + " is downloaded and waiting (the unit has " + (u.on_disk || "?") + "). Installing puts it in place without interrupting the lights; it starts running at the next restart of the app, which you will be offered next.", "Install build " + staged[0].build,
         function () { send(b, "install", "").then(function () { toast("Install sent to " + b.name + ". Waiting for the unit."); }).catch(oops); }, "Not now");
@@ -676,9 +711,10 @@
     var u = b.st.update || {}, a = b.st.app || {}, staged = (u.staged || []).filter(function (x) { return verCmp(x.build, u.on_disk) > 0; });
     return h("div", { class: "grid" },
       h("section", { class: "card" }, h("h2", null, "Update"), dl([
-        ["Running", a.build], ["Installed", u.on_disk], ["Downloaded, waiting", staged.map(function (x) { return x.build; }).join(", ") || "nothing"], ["Latest release", u.latest_release],
+        ["Running", a.build], ["Installed", u.on_disk], ["Downloaded, waiting", staged.map(function (x) { return x.build; }).join(", ") || "nothing"], ["Latest release", released(b.st) || u.latest_release],
         ["Earlier build kept", u.previous], ["Problem", u.problem]]),
         u.restart_needed ? h("div", { class: "banner" }, "Build " + u.on_disk + " is installed and starts when the app is restarted.") : null,
+        newer(b.st) ? h("div", { class: "banner info", id: "available" }, "Build " + newer(b.st) + " is available. " + (pending(b).some(function (c) { return c.cmd === "check"; }) ? "The unit has been asked to download it." : "Check for update downloads it.")) : null,
         h("div", { class: "row" }, ask(b, "Check for update", "check"),
           ask(b, "Install waiting build", "install", "", { gold: true, disabled: !staged.length, confirm: "The build is put in place now and starts running at the next restart of the app. The lights are not interrupted by the install itself." }),
           ask(b, "Go back a build", "undo", "", { disabled: !u.previous, confirm: "The earlier build is put back. It starts running at the next restart of the app." }))),
@@ -773,6 +809,7 @@
   function render() { if (!S.token) return; if (S.view === "unit") unitView(); else fleetView(); }
   function typing() { var a = document.activeElement; return a && (a.tagName === "INPUT" || a.tagName === "SELECT" || a.tagName === "TEXTAREA") && app.contains(a) && (a.type !== "file" ? a.value : a.files.length); }
   function refresh(manual) {
+    loadReleases();
     return loadTree().then(function () { if (manual || !typing()) render(); schedule(); }).catch(function (e) { oops(e); if (S.token) schedule(60000); });
   }
   function schedule(ms) {
