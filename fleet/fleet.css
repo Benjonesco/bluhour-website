@@ -80,3 +80,48 @@ textarea{font-family:inherit;font-size:15px;line-height:1.45;color:var(--text);b
 .list li.unit{cursor:pointer}.list li.unit:hover{background:rgba(63,125,255,.07)}
 .tile.hot{border-color:rgba(255,93,93,.55)}.tile.hot b{color:#FFB4B4}
 @media (max-width:640px){td,th{padding:9px 7px}h1{font-size:22px}}
+/* phones (worked out on an iPhone 17 Pro Max, 440 points wide): nothing scrolls sideways, every control is a full-size touch target,
+   and text boxes are 16px so Safari does not zoom the page when one is tapped */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+@media (max-width:640px){
+  main{padding-top:14px;gap:14px}
+  .top{gap:8px}.top img{height:24px}
+  .who{font-size:12.5px}
+  .card{padding:14px;gap:10px}
+  .btn,.tabs button{min-height:44px;font-size:15px}
+  .btn.small{min-height:40px;padding:8px 12px;font-size:14px}
+  input[type=text],input[type=password],input[type=search],select,textarea{font-size:16px;min-height:44px}
+  .card .row>.btn{flex:1 1 auto}
+  .card .row>.btn.small{flex:0 0 auto}
+  .tiles{grid-template-columns:repeat(3,1fr);gap:8px}
+  .tile{padding:10px 10px 9px;border-radius:12px}
+  .tile b{font-size:22px}
+  .tile span{font-size:12px;line-height:1.25;display:block}
+  .tabs{flex-wrap:wrap;overflow:visible}
+  .tabs button{flex:1 1 auto;padding:9px 12px}
+  .grid{grid-template-columns:1fr}
+  dl{grid-template-columns:minmax(92px,34%) 1fr;gap:6px 10px}
+  .pill{white-space:normal;text-align:left;line-height:1.3}
+  .pill::before{flex:none}
+  pre{font-size:12px;padding:10px;max-height:55vh}
+  .scroll{overflow-x:visible}
+  thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  table,tbody{display:block}
+  tr.unit{display:grid;grid-template-columns:1fr auto;gap:5px 12px;align-items:center;padding:12px 0;border-bottom:1px solid rgba(30,58,89,.6)}
+  tr.unit:first-child{padding-top:0}tr.unit:last-child{border-bottom:0;padding-bottom:0}
+  tr.unit td{display:block;padding:0;border:0;min-width:0}
+  tr.unit td:nth-child(1){grid-area:1/1;font-size:17px}
+  tr.unit td:nth-child(5){grid-area:1/2;text-align:right;color:var(--muted);font-size:13.5px}
+  tr.unit td:nth-child(5) .sub{display:inline}tr.unit td:nth-child(5) .sub::before{content:" · "}
+  tr.unit td:nth-child(2){grid-area:2/1}
+  tr.unit td:nth-child(3){grid-area:2/2;text-align:right}tr.unit td:nth-child(3)::before{content:"Build ";color:var(--muted)}
+  tr.unit td:nth-child(4){grid-area:3/1/auto/-1}
+  tr.unit td:nth-child(6){grid-area:4/1;font-size:13.5px;color:var(--muted)}
+  tr.unit td:nth-child(6) .sub{display:inline;margin-left:6px}
+  tr.unit td:nth-child(7){grid-area:4/2;text-align:right;font-size:13.5px;color:var(--muted)}tr.unit td:nth-child(7)::before{content:"Remote control: "}
+  .modal{align-items:flex-end;padding:14px 14px calc(14px + env(safe-area-inset-bottom))}
+  .modal .card{max-height:calc(100dvh - 60px);overflow:auto}
+  .modal .row>.btn{flex:1 1 0}
+  .toast{bottom:calc(16px + env(safe-area-inset-bottom));width:max-content}
+  .entry{padding:10px 12px}
+}
