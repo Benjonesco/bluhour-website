@@ -13,7 +13,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
 const CLIPS = {
   home:  { len: 6, before: [], steps: [[1.5, 'Neon'], [3, 'Inferno'], [4.5, 'Peak Hour']] },
   stage: { len: 6, slow: 12, fps: 24, before: ['sec:stage', 'Main room', 'Show crowd'], steps: [] },
-  lab:   { len: 9, before: ['sec:lab'], steps: [[1, 'Ocean wave'], [3.2, 'Sequences'], [4.6, 'Dance floor rotation'], [6.2, 'Schedule']] },
+  lab:   { len: 9, before: ['sec:lab'], steps: [[1, 'Ocean wave'], [3.4, 'Step'], [5, 'Sunset'], [6.8, 'Send to the lights']] },   /* v1.54: an idea opens in the preview, then goes to the lights */
 };
 
 (async () => {
