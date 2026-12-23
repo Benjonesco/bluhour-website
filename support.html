@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/site.css?v=17">
+<link rel="stylesheet" href="css/site.css?v=18">
 </head>
 <body>
 
@@ -55,6 +55,13 @@
       </ol>
     </details>
     <details>
+      <summary>My browser shows a privacy warning</summary>
+      <ol>
+        <li>Open the panel by scanning the code on the back of the unit, or with your venue's short address. Both use a trusted secure connection, so no warning appears.</li>
+        <li>If you open the panel by its network address instead, the browser asks you to accept the warning. Accept it once and that device is not asked again.</li>
+      </ol>
+    </details>
+    <details>
       <summary>The panel says "Lights not connected"</summary>
       <ol>
         <li>Make sure the controller has power and its network cable or Wi-Fi is connected.</li>
@@ -87,13 +94,13 @@
         <li>Check that Blackout is off and the Grand master at the top of the screen is turned up.</li>
         <li>Open Overrides and see whether a group is being held at a fixed color or level.</li>
         <li>Check that the lights and any network DMX boxes have power and their cables are seated.</li>
-        <li>In Setup, under Lights, confirm the universe and address match what is set on the fixture.</li>
+        <li>In Setup, under Patch, confirm the universe and address match what is set on the fixture.</li>
       </ol>
     </details>
     <details>
       <summary>One light does the wrong thing</summary>
       <ol>
-        <li>Its channel mode probably doesn't match. Compare the mode on the fixture's own menu with the mode chosen in Setup, under Lights.</li>
+        <li>Its channel mode probably doesn't match. Compare the mode on the fixture's own menu with the mode chosen in Setup, under Patch.</li>
         <li>Check that its address doesn't overlap the light before it.</li>
         <li>If the model isn't in the library, or behaves differently from its profile, correct it in the fixture editor using the DMX chart in the light's manual.</li>
       </ol>
@@ -128,7 +135,22 @@
       <ol>
         <li>Open Setup, then Settings, then Backups. BluHour keeps the last 30 versions of your show automatically.</li>
         <li>Pick the version from before the change and restore it.</li>
-        <li>It is worth exporting the show to a file after any big change, so you always have your own copy.</li>
+        <li>Those versions live on the unit itself. After any big change, open Setup, then Shows, and export the show to a file. That file is the only copy kept away from the unit, so store it somewhere safe.</li>
+      </ol>
+    </details>
+    <details>
+      <summary>I forgot the setup PIN</summary>
+      <ol>
+        <li>The lights keep working without it. The PIN only protects Setup.</li>
+        <li>Email <a href="mailto:support@bluhourdmx.com?subject=BluHour%20setup%20PIN">support@bluhourdmx.com</a> with the serial number from the label on the back of the unit, and we'll help you back in.</li>
+      </ol>
+    </details>
+    <details>
+      <summary>The unit won't start</summary>
+      <ol>
+        <li>Check the power supply and cable, and try a different outlet. Give it two minutes after power comes on before you expect the panel to open.</li>
+        <li>If it still won't start, email <a href="mailto:support@bluhourdmx.com?subject=BluHour%20unit%20will%20not%20start">support@bluhourdmx.com</a> with the serial number from the label and what you see.</li>
+        <li>Your show does not have to be rebuilt. An exported show file loads onto a replacement unit from Setup, then Shows, which is why it is worth keeping one.</li>
       </ol>
     </details>
   </div>
@@ -183,6 +205,6 @@
   <p class="foot-links"><a href="index.html">Home</a><a href="features.html">What it does</a><a href="getting-started.html">Getting started</a><a href="live-demo.html">Live demo</a><a href="support.html">Support</a><a href="contact.html">Contact</a><a href="subscribe.html">Newsletter</a></p>
 </footer>
 
-<script src="js/site.js?v=28"></script>
+<script src="js/site.js?v=29"></script>
 </body>
 </html>

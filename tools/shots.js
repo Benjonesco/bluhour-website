@@ -37,7 +37,14 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
   await sec('stage'); await tap('Main room'); await tap('Show crowd'); await sleep(9000); await shot('stage-inside'); await crop('inside');
   await look('Afterglow'); await sec('stage'); await tap('Sky lounge'); await sleep(7000); await shot('stage-tent'); await crop('tent');
   await look('Peak Hour');
-  for (const s of ['design', 'sound', 'faders', 'overrides', 'oneone', 'lab']) { await sec(s); await sleep(1500); await shot(s); }
+    const press = async t => { await p.evaluate(t => { const e = [...document.querySelectorAll('button')].filter(b => b.offsetParent !== null).find(b => b.textContent.trim().startsWith(t)); if (e) e.click(); }, t); await sleep(1000); };
+  /* Overrides is shown in use: one group held at white and the strobes locked off, then everything is released again */
+  const ov = (g, what) => p.evaluate((g, what) => { const c = [...document.querySelectorAll('#main .ovcard')].find(e => e.textContent.trim().startsWith(g)); const bt = c && [...c.querySelectorAll('button')].find(b => b.textContent.trim().startsWith(what)); if (bt) bt.click(); return !!bt; }, g, what);
+  for (const s of ['design', 'sound', 'faders', 'overrides', 'oneone', 'lab']) { await sec(s); await sleep(1500);
+    if (s === 'overrides') { for (const [g, w] of [['Auras', 'White'], ['Strobes', 'Off'], ['Strobes', 'Lock']]) { if (!(await ov(g, w))) throw new Error('Overrides: no ' + w + ' on ' + g); await sleep(700); } }
+    await shot(s);
+    if (s === 'overrides') { await ov('Strobes', 'Unlock'); await sleep(500); await press('Release all'); await sleep(700);
+      if (await p.evaluate(() => !!document.querySelector('#main .ovcard.on'))) throw new Error('Overrides: a group is still held'); } }
   /* the Lab's other two tabs, for the schedule walk-through on the What it does page */
   const part = n => sharp(`${n}.webp`, { x: 168, y: 84, width: 1112, height: 624 });
   /* v1.54: an idea opens in the Lab's editor with the preview; the picture is taken there, then the editor is closed again */
@@ -46,8 +53,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
   await pick('[data-lab=back]'); await pick('.dlgchoice:nth-child(2)');
   await tap('Sequences'); await sleep(800); await part('lab-sequences'); await tap('Schedule'); await sleep(1200); await part('lab-schedule');
   /* the patch tutorial on the Getting started page: the four steps of Setup > Patch > Add a light (setup PIN 1234 in the demo show) */
-  const press = async t => { await p.evaluate(t => { const e = [...document.querySelectorAll('button')].filter(b => b.offsetParent !== null).find(b => b.textContent.trim().startsWith(t)); if (e) e.click(); }, t); await sleep(1000); };
-  const step = async n => { await p.evaluate(() => document.querySelectorAll('#setup *').forEach(e => { if (e.scrollTop) e.scrollTop = 0; })); await sleep(300);
+    const step = async n => { await p.evaluate(() => document.querySelectorAll('#setup *').forEach(e => { if (e.scrollTop) e.scrollTop = 0; })); await sleep(300);
     await sharp(`patch-${n}.webp`, { x: 222, y: 76, width: 1010, height: 590 }); };
   await p.evaluate(() => (document.querySelector('#gearBtn') || document.querySelector('button.gear')).click()); await sleep(800);
   for (const d of ['1', '2', '3', '4']) await tap(d);
