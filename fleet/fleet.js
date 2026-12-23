@@ -266,12 +266,15 @@
       document.getElementById("lock").hidden = false;
       S.view = "fleet";
       return refresh();
+    }).then(function () {                      // a link from a problem report email: straight to that unit's notes
+      var want = S.wantUnit; S.wantUnit = "";
+      if (want && unitOf(want)) openUnit(want, "notes");
     });
   }
   function lock() {
     sessionStorage.removeItem(SESSION);
     clearTimeout(S.timer);
-    S.token = ""; S.seed = null; S.key = null; S.tree = []; S.blobs = {}; S.boards = []; S.text = {};
+    S.token = ""; S.seed = null; S.key = null; S.tree = []; S.blobs = {}; S.boards = []; S.text = {}; S.wantUnit = "";
     document.getElementById("who").textContent = "";
     document.getElementById("lock").hidden = true;
     loginView();
@@ -770,6 +773,13 @@
   ["pointerdown", "keydown"].forEach(function (ev) { document.addEventListener(ev, function () { S.lastTouch = Date.now(); }, true); });
   document.getElementById("lock").addEventListener("click", lock);
 
+  // #unit=BH-0001 opens that unit's notes once the page is unlocked. The part after # never leaves the browser.
+  (function () {
+    var m = /^#unit=([A-Za-z0-9._-]{1,40})$/.exec(location.hash);
+    if (!m) return;
+    S.wantUnit = m[1];
+    history.replaceState(null, "", location.pathname);
+  })();
   var fromLink = takeLink();
   var saved = null;
   try { saved = JSON.parse(sessionStorage.getItem(SESSION)); } catch (e) { saved = null; }
