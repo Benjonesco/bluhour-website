@@ -40,7 +40,11 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
   for (const s of ['design', 'sound', 'faders', 'overrides', 'oneone', 'lab']) { await sec(s); await sleep(1500); await shot(s); }
   /* the Lab's other two tabs, for the schedule walk-through on the What it does page */
   const part = n => sharp(`${n}.webp`, { x: 168, y: 84, width: 1112, height: 624 });
-  await part('lab-effects'); await tap('Sequences'); await sleep(800); await part('lab-sequences'); await tap('Schedule'); await sleep(1200); await part('lab-schedule');
+  /* v1.54: an idea opens in the Lab's editor with the preview; the picture is taken there, then the editor is closed again */
+  const pick = async q => { const ok = await p.evaluate(q => { const e = [...document.querySelectorAll(q)].find(b => b.offsetParent !== null); if (e) e.click(); return !!e; }, q); if (!ok) console.log('could not find ' + q + ' (the panel layout may have changed)'); await sleep(900); };
+  await p.evaluate(() => { const e = [...document.querySelectorAll('.recipes .tile')].find(b => b.textContent.trim().startsWith('Ocean wave')); if (e) e.click(); }); await sleep(3500); await part('lab-effects');
+  await pick('[data-lab=back]'); await pick('.dlgchoice:nth-child(2)');
+  await tap('Sequences'); await sleep(800); await part('lab-sequences'); await tap('Schedule'); await sleep(1200); await part('lab-schedule');
   /* the patch tutorial on the Getting started page: the four steps of Setup > Patch > Add a light (setup PIN 1234 in the demo show) */
   const press = async t => { await p.evaluate(t => { const e = [...document.querySelectorAll('button')].filter(b => b.offsetParent !== null).find(b => b.textContent.trim().startsWith(t)); if (e) e.click(); }, t); await sleep(1000); };
   const step = async n => { await p.evaluate(() => document.querySelectorAll('#setup *').forEach(e => { if (e.scrollTop) e.scrollTop = 0; })); await sleep(300);
