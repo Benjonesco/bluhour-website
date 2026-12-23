@@ -9,7 +9,7 @@
   var API = "https://api.github.com";
   var VAULT = "bluhour.units.vault", SESSION = "bluhour.units.session";
   var BUSY = { install: "Installing", restart: "Restarting the app", reboot: "Restarting the board", check: "Checking", undo: "Going back", diag: "Running diagnostics",
-               "show-export": "Exporting", session: "Logging on", logoff: "Logging off", report: "Fetching" };
+               "show-export": "Exporting", "pin-reset": "Resetting the PIN", session: "Logging on", logoff: "Logging off", report: "Fetching" };
   var LOOK = ["session", "logoff", "report", "check", "diag"];
   var ROUNDS = 600000, IDLE_LOCK_MIN = 30, SILENT_H = 3;
   var S = { token: "", logs: "", src: "", seed: null, key: null, pub: "", login: "", branch: "",
@@ -735,7 +735,11 @@
         h("div", { class: "row" },
           ask(b, "Restart the app", "restart", "", { confirm: "The lighting app stops for a few seconds. Lights hold their last look and what was playing comes back." }),
           ask(b, "Restart the board", "reboot", "", { danger: true, confirm: "The whole unit restarts. Expect it to be away for about a minute. Do not do this during a show." }),
-          ask(b, "Report now", "report"))));
+          ask(b, "Report now", "report"))),
+      h("section", { class: "card", id: "pincard" }, h("h2", null, "Setup PIN"),
+        h("p", { class: "sub" }, "For a venue that has forgotten its setup PIN. The unit puts the PIN back to 1234 and every panel says so; the next person into Setup is asked to choose a new one. Lights and show are not touched and nothing restarts. Needs software 1.63 or newer on the unit; an older unit answers that it cannot and changes nothing."),
+        h("div", { class: "row" },
+          ask(b, "Reset setup PIN", "pin-reset", "", { danger: true, confirm: "The setup PIN on this unit becomes 1234 until someone at the venue chooses a new one. Tell them to open Setup and choose it now." }))));
   }
   function viewer(key, path, empty) {          // a text file from the repository, with a filter box
     var pre = h("pre", { id: "viewer" }, "Loading…"), box = h("input", { type: "search", placeholder: "Show only lines containing…", "aria-label": "Filter lines" });
@@ -771,6 +775,25 @@
       h("div", { class: "row" }, p.el, ask(b, "Fetch newest lines", "report")),
       p.name ? viewer("f:logs", "boards/" + b.name + "/logs/" + p.name) : h("p", { class: "sub" }, "No log has arrived yet. It follows within a minute or two of logging on."));
   }
+  function backupCard(b) {                     // software 1.63 on: the unit copies its running show here by itself when it has changed
+    var sb = b.st.show_backup, list = (sb && sb.files) || [];
+    function save(f) {
+      blob("boards/" + b.name + "/" + f.file).then(function (t) {
+        if (t == null) throw new Error("That copy has not arrived in the repository yet. Reload in a minute.");
+        var a = h("a", { href: URL.createObjectURL(new Blob([t], { type: "application/json" })), download: b.name + "-backup-" + String(f.at || "").slice(0, 10) + ".json" });
+        document.body.appendChild(a); a.click(); a.remove();
+      }).catch(oops);
+    }
+    return h("section", { class: "card", id: "backupcard" }, h("h2", null, "Backup"),
+      h("p", { class: "sub" }, "The unit copies its running show to your private repository by itself when the show has changed, at most once a day, without its PIN. To put one on a replacement unit, download it here and use Load on that unit."),
+      !sb ? h("div", { class: "banner" }, "This unit does not back its show up by itself yet (its remote service is from before 1.63). Use Export, or take a flash-drive copy at the unit.")
+        : !sb.on ? h("div", { class: "banner" }, "Backup is switched off on this unit (SHOW_BACKUP=off).")
+        : !list.length ? h("div", { class: "banner", id: "neverbacked" }, "Never backed up. A unit with no internet, or with no lights set up yet, has no copy here.")
+        : h("ul", { class: "list", id: "backups" }, list.map(function (f) {
+          return h("li", null, h("span", null, String(f.at || "").slice(0, 16), " · ", f.name || "Unnamed show", " · ", (f.lights || 0) + " lights"),
+            h("button", { class: "btn small", on: { click: function () { save(f); } } }, "Download"));
+        })));
+  }
   function showsTab(b) {
     var list = files(b.name, "shows"), file = h("input", { type: "file", accept: ".json,application/json", id: "showfile" }), err = h("p", { class: "err" });
     function load(run) {
@@ -801,6 +824,7 @@
             }).catch(oops);
           } } }, "Download"));
         })) : h("p", { class: "sub" }, "Nothing exported yet.")),
+      backupCard(b),
       h("section", { class: "card" }, h("h2", null, "Load"),
         h("p", { class: "sub" }, "Sends a show file to the unit. Adding it to the saved shows changes nothing that is running: it appears in the panel's show list, ready to open. Loading and running replaces the running show and restarts the app; the show it replaces is kept as \"Before remote load\". The unit's PIN is never changed."),
         file, err,
