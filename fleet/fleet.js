@@ -14,7 +14,7 @@
   var ROUNDS = 600000, IDLE_LOCK_MIN = 30, SILENT_H = 3;
   var S = { token: "", logs: "", src: "", seed: null, key: null, pub: "", login: "", branch: "",
             tree: [], blobs: {}, boards: [], view: "fleet", unit: "", tab: "health", timer: 0, lastTouch: Date.now(),
-            ownerKey: null, releases: null, relAt: 0, relErr: "", offered: {}, flight: {}, autoUntil: 0, text: {}, busy: {} };
+            ownerKey: null, releases: null, relAt: 0, relErr: "", offered: {}, flight: {}, autoUntil: 0, text: {}, busy: {}, archived: {} };
   var TOPICS = { lights: "Lights not responding", color: "Wrong colors or levels", panel: "Screen slow or stuck", connect: "Cannot connect a phone or tablet", sound: "Sound reactive not working", other: "Something else" };
   var app = document.getElementById("app");
 
@@ -119,14 +119,16 @@
   }
 
   // ---------------------------------------------------------------- notes and problem reports
-  // boards/<serial>/notes.json is written only by this page: the owner's running notes on a unit, and which problem
-  // reports are dealt with. boards/<serial>/reports/<time>-<id>.json is written only by the unit, one file for each
+  // boards/<serial>/notes.json is written only by this page: the owner's running notes on a unit, which problem
+  // reports are dealt with (closed), and which are put away out of the list (archived; an archived report is always
+  // closed too, so it never counts as open). boards/<serial>/reports/<time>-<id>.json is written only by the unit, one file for each
   // problem someone reported at a panel. Both stay in the private repository.
   function notesDoc(txt) {
     var d = null; try { d = JSON.parse(txt || "{}"); } catch (e) { d = null; }
     if (!d || typeof d !== "object" || Array.isArray(d)) d = {};
     return { notes: Array.isArray(d.notes) ? d.notes.filter(function (n) { return n && typeof n.text === "string"; }) : [],
-             closed: d.closed && typeof d.closed === "object" && !Array.isArray(d.closed) ? d.closed : {} };
+             closed: d.closed && typeof d.closed === "object" && !Array.isArray(d.closed) ? d.closed : {},
+             archived: d.archived && typeof d.archived === "object" && !Array.isArray(d.archived) ? d.archived : {} };
   }
   function reportFiles(name) {                 // [{id, path}], newest first
     var p = "boards/" + name + "/reports/";
@@ -177,15 +179,19 @@
     box.value = S.text[key] || "";
     box.addEventListener("input", function () { S.text[key] = box.value; });
     var list = h("div", { class: "tl", id: "timeline" }, h("p", { class: "sub" }, "Loading…"));
-    var files = reportFiles(b.name);
+    var every = reportFiles(b.name), put = every.filter(function (f) { return b.notes.archived[f.id]; }), showing = !!S.archived[b.name];
+    var files = showing ? every : every.filter(function (f) { return !b.notes.archived[f.id]; });
+    var toggle = put.length ? h("button", { class: "btn small quiet", id: "archtoggle", "aria-pressed": showing ? "true" : "false", on: { click: function () { S.archived[b.name] = !showing; render(); } } },
+      showing ? "Hide archived reports" : "Show archived reports (" + put.length + ")") : null;
     loadReports(files.slice(0, 60)).then(function (reps) {
       var items = b.notes.notes.map(function (n) { return { at: new Date(n.time).getTime() || 0, note: n }; })
         .concat(reps.map(function (r) { return { at: (when(r.time) || new Date(0)).getTime(), rep: r }; }))
         .sort(function (x, y) { return y.at - x.at; });
       list.replaceChildren();
-      if (!items.length) add(list, h("p", { class: "sub" }, "Nothing yet. Notes you add here stay with this unit, newest first, alongside any problem reported from its panel."));
+      if (!items.length) add(list, h("p", { class: "sub" }, put.length ? "Nothing here now. Every report from this unit is archived." : "Nothing yet. Notes you add here stay with this unit, newest first, alongside any problem reported from its panel."));
       items.forEach(function (it) { add(list, it.note ? noteItem(b, it.note) : reportItem(b, it.rep)); });
       if (files.length > 60) add(list, h("p", { class: "sub" }, "Showing the newest 60 of " + files.length + " reports."));
+      if (toggle) add(list, h("div", { class: "row" }, toggle));
     }).catch(oops);
     return h("section", { class: "card", id: "notes" }, h("h2", null, "Notes and reports"),
       h("p", { class: "sub" }, "Your running notes on this unit, with every problem reported from its panel. Kept in your private repository; the unit never reads them."),
@@ -202,18 +208,24 @@
       h("p", { class: "body" }, n.text));
   }
   function reportItem(b, r) {
-    var closed = b.notes.closed[r.id], hl = r.health || {}, alerts = Array.isArray(hl.alerts) ? hl.alerts.map(String) : [];
-    return h("article", { class: "entry report" + (closed ? " done" : ""), "data-report": r.id },
-      h("div", { class: "row" }, h("span", { class: "pill " + (closed ? "ok" : "bad") }, closed ? "Problem report, resolved" : "Problem report"),
+    var closed = b.notes.closed[r.id], arch = b.notes.archived[r.id], hl = r.health || {}, alerts = Array.isArray(hl.alerts) ? hl.alerts.map(String) : [];
+    return h("article", { class: "entry report" + (closed ? " done" : "") + (arch ? " archived" : ""), "data-report": r.id },
+      h("div", { class: "row" }, h("span", { class: "pill " + (arch ? "" : closed ? "ok" : "bad") }, arch ? "Problem report, archived" : closed ? "Problem report, resolved" : "Problem report"),
         h("span", { class: "sub" }, stamp(when(r.time)) || r.time), h("span", { class: "grow" }),
         h("button", { class: "btn small" + (closed ? " quiet" : ""), "data-resolve": r.id, on: { click: function () {
-          saveNotes(b, function (doc) { if (closed) delete doc.closed[r.id]; else doc.closed[r.id] = new Date().toISOString(); }, b.name + ": problem report " + (closed ? "reopened" : "resolved")).catch(oops);
-        } } }, closed ? "Reopen" : "Mark resolved")),
+          saveNotes(b, function (doc) { if (closed) { delete doc.closed[r.id]; delete doc.archived[r.id]; } else doc.closed[r.id] = new Date().toISOString(); }, b.name + ": problem report " + (closed ? "reopened" : "resolved")).catch(oops);
+        } } }, closed ? "Reopen" : "Mark resolved"),
+        h("button", { class: "btn small quiet", "data-archive": r.id, on: { click: function () {
+          saveNotes(b, function (doc) {
+            if (arch) delete doc.archived[r.id];
+            else { var now = new Date().toISOString(); doc.archived[r.id] = now; if (!doc.closed[r.id]) doc.closed[r.id] = now; }
+          }, b.name + ": problem report " + (arch ? "brought back from the archive" : "archived")).then(function () { toast(arch ? "Brought back." : "Archived. It stays under “Show archived reports”."); }, oops);
+        } } }, arch ? "Bring back" : "Archive")),
       TOPICS[r.topic] ? h("p", { class: "topic" }, TOPICS[r.topic]) : null,
       r.text ? h("p", { class: "body" }, r.text) : null,
       dl([["From", [r.name, r.contact].filter(Boolean).join(" · ") || "no name left"], ["Build", r.build], ["Screen", [r.screen, r.device].filter(Boolean).join(" · ")],
           ["Unit at the time", alerts.length ? alerts.join(", ") : (hl.app_answering === false ? "lighting app not answering" : "no faults")],
-          closed ? ["Resolved", stamp(new Date(closed))] : null]));
+          closed ? ["Resolved", stamp(new Date(closed))] : null, arch ? ["Archived", stamp(new Date(arch))] : null]));
   }
   function openReportsCard() {                 // on the first screen: every report nobody has dealt with yet
     var all = [];
