@@ -42,7 +42,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
   const part = n => sharp(`${n}.webp`, { x: 168, y: 84, width: 1112, height: 624 });
   /* v1.54: an idea opens in the Lab's editor with the preview; the picture is taken there, then the editor is closed again */
   const pick = async q => { const ok = await p.evaluate(q => { const e = [...document.querySelectorAll(q)].find(b => b.offsetParent !== null); if (e) e.click(); return !!e; }, q); if (!ok) console.log('could not find ' + q + ' (the panel layout may have changed)'); await sleep(900); };
-  await p.evaluate(() => { const e = [...document.querySelectorAll('.recipes .tile')].find(b => b.textContent.trim().startsWith('Ocean wave')); if (e) e.click(); }); await sleep(3500); await part('lab-effects');
+  await p.evaluate(() => { const e = [...document.querySelectorAll('.recipes .tile')].find(b => b.textContent.trim().startsWith('Ocean wave')); if (e) e.click(); }); await sleep(1200); await pick('[data-lab=addlayer]'); /* v1.60: with a second layer */ await sleep(3000); await part('lab-effects');
   await pick('[data-lab=back]'); await pick('.dlgchoice:nth-child(2)');
   await tap('Sequences'); await sleep(800); await part('lab-sequences'); await tap('Schedule'); await sleep(1200); await part('lab-schedule');
   /* the patch tutorial on the Getting started page: the four steps of Setup > Patch > Add a light (setup PIN 1234 in the demo show) */
