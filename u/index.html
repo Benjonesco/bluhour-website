@@ -9,27 +9,72 @@
 <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/css/site.css?v=17">
 <style>
-  .unit{max-width:620px;margin:0 auto;padding:36px 20px 64px}
-  .unit h1{font-size:clamp(26px,6vw,38px);margin:0 0 8px}
-  .unit .serial{font-family:"JetBrains Mono",ui-monospace,monospace;opacity:.7;font-size:14px;letter-spacing:.04em}
-  .unit .state{margin:18px 0 6px;padding:16px 18px;border-radius:16px;background:rgba(255,255,255,.06);line-height:1.5}
-  .unit .state b{display:block;font-size:18px;margin-bottom:4px}
-  .unit .btn{display:flex;text-align:center;margin:12px 0 0;font-size:18px;padding:16px 18px}
-  .unit ol{list-style:none;padding:0;margin:22px 0 0;display:grid;gap:14px}
-  .unit li{display:grid;grid-template-columns:44px 1fr;gap:14px;align-items:start;padding:16px 18px;border-radius:16px;background:rgba(255,255,255,.04)}
-  .unit li .n{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:20px;background:#F5A524;color:#0B1A2B}
-  .unit li h2{font-size:18px;margin:2px 0 4px}
-  .unit li p{margin:0;opacity:.85;line-height:1.5}
-  .unit .wifi{display:inline-block;margin-top:6px;padding:4px 10px;border-radius:8px;background:rgba(255,255,255,.1);font-weight:700}
-  .unit .small{opacity:.65;font-size:14px;line-height:1.5;margin-top:22px}
+  .unit{max-width:620px;margin:0 auto;padding:28px 18px 64px}
+  .unit h1{font-size:clamp(26px,6vw,36px);margin:0 0 6px}
+  .unit .serial{font-family:var(--mono);color:var(--muted);font-size:14px;letter-spacing:.04em;min-height:1.4em}
   .unit [hidden]{display:none!important}
+  .unit p{line-height:1.5}
+  .unit .btn{display:flex;width:100%;text-align:center;white-space:normal;line-height:1.25;font-size:17px;padding:16px 18px;margin-top:12px}
+  .unit .btn-plain{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.16);color:var(--text)}
+  .unit .btn small{display:block;font-weight:500;font-size:13.5px;opacity:.75;margin-top:4px}
+  .unit .btn span{display:block}
+  .unit .link{background:none;border:0;padding:8px 0;margin-top:10px;font:inherit;font-size:15px;color:#9CC0FF;text-decoration:underline;cursor:pointer;text-align:left}
+
+  .state{margin:18px 0 4px;padding:15px 17px;border-radius:16px;background:var(--panel);border:1px solid var(--line)}
+  .state b{display:flex;align-items:center;gap:10px;font-size:18px;margin-bottom:3px}
+  .state span{color:#C3D1E6}
+  .pulse{flex:none;width:10px;height:10px;border-radius:50%;background:var(--gold);animation:pulse 1.4s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:.25;transform:scale(.8)}50%{opacity:1;transform:scale(1)}}
+  @media (prefers-reduced-motion:reduce){.pulse{animation:none}}
+
+  .ask{margin:26px 0 0;font:700 19px/1.2 var(--display)}
+  .pick{display:grid;gap:12px;margin-top:12px}
+  .pick button{font:inherit;color:var(--text);text-align:left;padding:16px 18px;border-radius:16px;border:1px solid var(--line);background:var(--navy);cursor:pointer;display:grid;gap:3px}
+  .pick button b{font-size:18px}
+  .pick button span{color:var(--muted);font-size:15px;line-height:1.4}
+  .pick button.lead{border-color:var(--gold);background:rgba(245,166,35,.1)}
+
+  .steps{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:10px;counter-reset:step}
+  .steps li{counter-increment:step;border-radius:16px;background:var(--navy);border:1px solid var(--line);padding:0 16px}
+  .steps li>button.head{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:13px;width:100%;padding:13px 0;cursor:pointer;font:700 18px/1.2 var(--display)}
+  .steps li>button.head::before{content:counter(step);flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font:800 17px/1 var(--body);border:2px solid var(--line);color:var(--muted)}
+  .steps li.now{border-color:rgba(245,166,35,.6)}
+  .steps li.now>button.head::before{background:var(--gold);border-color:var(--gold);color:#1A1203}
+  .steps li.done>button.head{color:var(--muted)}
+  .steps li.done>button.head::before{content:"\2713";background:rgba(92,214,140,.16);border-color:rgba(92,214,140,.6);color:#7BE0A0}
+  .steps li>button.head:focus-visible{outline:2px solid var(--gold);outline-offset:2px;border-radius:8px}
+  .steps .body{padding:0 0 16px}
+  .steps li:not(.now) .body{display:none}
+  .steps.all li .body{display:block}                 /* no serial, or no script: every step open */
+  .steps .body p{color:#C3D1E6}
+  .steps .body p+p{margin-top:9px}
+  .wifi{display:inline-block;margin:10px 0 2px;padding:6px 12px;border-radius:9px;background:rgba(255,255,255,.1);font:700 17px/1.2 var(--mono)}
+  .hint{margin-top:12px;padding:11px 13px;border-radius:12px;background:rgba(63,125,255,.1);border:1px solid rgba(63,125,255,.3);font-size:15px;color:#C3D1E6}
+  .hint b{color:var(--text)}
+  .wait{display:flex;align-items:center;gap:10px;margin-top:12px;font-weight:600}
+
+  .help{margin-top:20px;padding:4px 16px 16px;border-radius:16px;background:var(--navy);border:1px solid var(--line)}
+  .help h2{font-size:19px;margin:14px 0 8px}
+  .help ol{margin:0;padding-left:22px;color:#C3D1E6;display:grid;gap:8px;line-height:1.5}
+  .help .why{margin-top:14px;font-size:15px;color:var(--muted)}
+  .small{color:var(--muted);font-size:14px;line-height:1.5;margin-top:22px}
+  .find{display:flex;gap:8px;margin-top:14px}
+  .find input{flex:1;min-width:0;font:600 17px/1 var(--mono);padding:13px 12px;border-radius:12px;border:1px solid var(--line);background:var(--night);color:var(--text);text-transform:uppercase}
+  .find .btn{width:auto;margin:0;padding:13px 18px}
 </style>
 </head>
 <body>
 <!--
-  The page behind the QR code on the back of every BluHour: bluhourdmx.com/u/?BH-0001.
-  It asks the BluHour name service where that unit is. On the unit's own network it goes straight to the lighting
-  panel. Otherwise it walks through first setup. Everything shown here is fixed text or set with textContent.
+  The page behind the QR code on the back of every BluHour: bluhourdmx.com/u/?BH-0001. The address is printed on
+  labels, so it never changes.
+
+  It asks the BluHour name service where that unit is. When this phone can reach the unit it goes straight to the
+  lighting panel, and remembers on this phone that it did. When it cannot, it asks one question, "new here" or
+  "already running", and helps with that: a walk through joining the unit to the venue's Wi-Fi, one step at a time,
+  or the ways to open a panel that is already working. It keeps looking the whole time and opens the panel by itself.
+
+  The phone has no internet while it is on the unit's own Wi-Fi, so u/sw.js keeps a copy of this page for a reload.
+  Everything shown here is fixed text or set with textContent. Checked by tools/test_unit_page.mjs.
 -->
 <header class="nav">
   <a class="nav-logo" href="/" aria-label="BluHour home"><img src="/assets/logo.svg" alt="BluHour" width="153" height="40"></a>
@@ -38,61 +83,214 @@
   <h1 id="title">Finding your BluHour…</h1>
   <div class="serial" id="serial"></div>
 
-  <div class="state" id="state"><b id="stateTitle">One moment</b><span id="stateText">Looking for the unit on this network.</span></div>
-  <a class="btn btn-gold" id="open" href="/" hidden>Open the lighting panel</a>
-  <a class="btn" id="openIp" href="/" hidden>Open it by its network address (the browser warns once)</a>
+  <div class="state" id="state" role="status"><b><i class="pulse" id="pulse"></i><span id="stateTitle">One moment</span></b><span id="stateText">Looking for the unit on this network.</span></div>
+
+  <div id="waysTop" hidden></div>
+
+  <form class="find" id="find" hidden>
+    <input id="findSerial" inputmode="text" autocomplete="off" autocapitalize="characters" placeholder="BH-0001" aria-label="The serial number on the label, such as BH-0001">
+    <button class="btn btn-gold">Find it</button>
+  </form>
+
+  <div id="choose" hidden>
+    <p class="ask">Which one is it?</p>
+    <div class="pick">
+      <button type="button" id="pickSetup"><b>It’s new here</b><span>First time at this venue, or the Wi-Fi has changed. About three minutes.</span></button>
+      <button type="button" id="pickAlready"><b>It’s already running</b><span>The lights work. I want the panel on this phone.</span></button>
+    </div>
+  </div>
 
   <div id="setup" hidden>
-    <ol>
-      <li><span class="n">1</span><div><h2>Plug it in</h2><p>Connect the power. If there is a network cable from your router, plug that in too and skip to step 4. Wait one minute.</p></div></li>
-      <li><span class="n">2</span><div><h2>Join its Wi-Fi</h2><p>On this phone, open Wi-Fi settings and join the network printed on the unit’s label. The password is on the label too.<br><span class="wifi">BluHour-Setup</span></p></div></li>
-      <li><span class="n">3</span><div><h2>Give it your Wi-Fi</h2><p>Come back to this page and tap the button. Pick your venue’s Wi-Fi and type its password. The unit joins it and its own Wi-Fi goes away.</p>
-        <a class="btn btn-gold" id="hot" href="http://192.168.50.1:7080/">Open setup on the unit</a></div></li>
-      <li><span class="n">4</span><div><h2>Scan the label again</h2><p>Put this phone back on your venue’s Wi-Fi and scan the code on the unit again, or tap below. It opens the lighting panel. The first minutes after joining it may ask you to wait while the unit gets its secure address.</p>
-        <a class="btn" id="again" href="">Look for my BluHour again</a></div></li>
+    <ol class="steps" id="steps">
+      <li data-step="1"><button type="button" class="head">Plug it in</button><div class="body">
+        <p>Connect the power and give it two minutes to start.</p>
+        <p id="how">How will it reach your network?</p>
+        <button type="button" class="btn btn-gold" id="byWifi">By Wi-Fi</button>
+        <button type="button" class="btn btn-plain" id="byCable"><span>By a network cable<small>Already plugged into your router or switch</small></span></button>
+      </div></li>
+      <li data-step="2"><button type="button" class="head">Join its Wi-Fi on this phone</button><div class="body">
+        <p>Open this phone’s Wi-Fi settings and join the network below. The password is on the unit’s label.</p>
+        <span class="wifi">BluHour-Setup</span>
+        <p>The phone will say this Wi-Fi has no internet. That is expected: stay on it, then come back to this page.</p>
+        <div class="hint"><b>Not in the list?</b> It appears about two minutes after power-up, and only while the unit has no Wi-Fi it knows. Move closer and look again.</div>
+        <button type="button" class="btn btn-gold" id="joined">I have joined it</button>
+      </div></li>
+      <li data-step="3"><button type="button" class="head">Give it your Wi-Fi</button><div class="body">
+        <p>Tap the button. A page from the unit opens: pick the venue’s Wi-Fi and type its password. Use the staff Wi-Fi. Guest networks often stop devices talking to each other.</p>
+        <a class="btn btn-gold" id="hot" href="http://192.168.50.1:7080/" target="_blank" rel="noopener">Open the unit’s Wi-Fi page</a>
+        <div class="hint"><b>The page does not open?</b> This phone has left BluHour-Setup. Join it again, and if the phone asks, choose to stay on it without internet.</div>
+        <button type="button" class="btn btn-plain" id="gave">Done, the unit is joining</button>
+      </div></li>
+      <li data-step="4"><button type="button" class="head">Back to your own Wi-Fi</button><div class="body">
+        <p id="backText">Put this phone back on the Wi-Fi you gave the unit. This page finds the unit and opens its lighting panel by itself.</p>
+        <div class="wait" id="wait"><i class="pulse"></i><span id="waitText">Looking for the unit…</span></div>
+        <p id="waitNote">The first time can take up to five minutes, while the unit gets its secure address.</p>
+        <div id="waysWait" hidden></div>
+        <div class="hint" id="late" hidden><b>Is BluHour-Setup back in the Wi-Fi list?</b> Then the unit could not join, most often a mistyped password. <button type="button" class="link" id="retry" style="margin:0;padding:0">Go back to step 2</button> and try again.</div>
+        <p class="small" id="first" style="margin-top:14px">The panel then asks three quick things: the venue’s name, how the lights are connected, and a setup PIN of your own. Until then the PIN is 1234.</p>
+      </div></li>
     </ol>
-    <p class="small">The setup PIN is 1234 until you change it. The panel asks you to pick your own the first time you open Setup.</p>
+    <button type="button" class="link" id="toAlready">It is already running. Just open the panel.</button>
   </div>
+
+  <div class="help" id="already" hidden>
+    <h2>Open a panel that is already running</h2>
+    <ol>
+      <li>Put this phone on the same Wi-Fi as the unit: the venue’s own Wi-Fi, not a guest network and not mobile data.</li>
+      <li id="alreadyWait">Wait a moment. This page opens the panel by itself when it can reach the unit.</li>
+      <li>Or tap a way in below.</li>
+    </ol>
+    <div id="waysAlready"></div>
+    <p class="why" id="whyNot" hidden>This unit has not told BluHour where it is, so the code cannot jump straight in yet. Once you are in the panel, go to Setup, Settings, Secure mode and turn it on. With internet at the unit, the code opens the panel directly from then on.</p>
+    <p class="why">Any screen already showing the panel has the address too, under Setup, About.</p>
+    <button type="button" class="link" id="toSetup">It is new here. Set it up instead.</button>
+  </div>
+
+  <button type="button" class="btn btn-plain" id="again" hidden>Look again</button>
+  <noscript><p class="small">This page needs JavaScript to find your unit. To set a unit up by hand: power it, join the Wi-Fi “BluHour-Setup” (password on the label), open http://192.168.50.1:7080 and pick your venue’s Wi-Fi.</p></noscript>
   <p class="small" id="help">Need a hand? <a href="/support.html">BluHour support</a></p>
 </main>
 <script>
 (function () {
   var SERVICE = 'https://bluhour-names.ben-4b5.workers.dev';
+  var HOTSPOT = 'http://192.168.50.1:7080/';
+  var LOOK_MS = 5000, SLOW_AFTER_MS = 2 * 60000, GIVE_UP_MS = 20 * 60000, LATE_MS = 2 * 60000, WIZARD_KEEP_MS = 2 * 3600000;
+  var PANEL_RE = /^https:\/\/[a-z0-9]{6}\.panel\.bluhourdmx\.com:7000$/;
   var $ = function (id) { return document.getElementById(id); };
-  var raw = decodeURIComponent((location.search || '').replace(/^\?/, '').split('&')[0].replace(/^s=/i, '')).trim().toUpperCase();
+  var T = window.__UNIT_TEST || {};                    /* the page test shortens the waits */
+  if (T.service) SERVICE = T.service; if (T.lookMs) LOOK_MS = T.lookMs; if (T.lateMs) LATE_MS = T.lateMs; if (T.giveUpMs) GIVE_UP_MS = T.giveUpMs;
+
+  var raw = '';
+  try { raw = decodeURIComponent((location.search || '').replace(/^\?/, '').split('&')[0].replace(/^s=/i, '')).trim().toUpperCase(); } catch (e) {}
   var m = /^BH-?(\d{1,6})$/.exec(raw), serial = m ? 'BH-' + ('0000' + m[1]).slice(-Math.max(4, m[1].length)) : '';
-  $('again').href = location.pathname + (serial ? '?' + serial : '');
-  function state(title, text) { $('stateTitle').textContent = title; $('stateText').textContent = text; }
-  function setup(on) { $('setup').hidden = !on; }
-  if (!serial) {
-    $('title').textContent = 'Set up your BluHour'; state('Scan the code on the unit', 'This page opens from the code on the back of a BluHour. The steps below work for any unit.'); setup(true); return;
+
+  /* ---- what this phone remembers about the unit: the panel address it last opened, and where the walk-through is */
+  var KEY = 'bluhour.unit.' + serial, mem = {};
+  try { mem = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { mem = {}; }
+  if (typeof mem !== 'object') mem = {};
+  if (!PANEL_RE.test(mem.url || '')) { delete mem.url; delete mem.ip; delete mem.opened; }
+  if (!(Date.now() - (mem.t || 0) < WIZARD_KEEP_MS)) { delete mem.mode; delete mem.step; delete mem.cable; delete mem.t4; delete mem.ip0; }
+  function save() { if (!serial) return; try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch (e) {} }
+  function goodIp(ip) { return /^(10|192\.168|172\.(1[6-9]|2\d|3[01])|169\.254|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\./.test(ip || '') && /^\d{1,3}(\.\d{1,3}){3}$/.test(ip) ? ip : ''; }
+
+  var S = { looked: !!mem.mode, reg: null, offline: false, wasOffline: false, found: false, stopped: false, since: Date.now() };
+  var known = function () { return S.reg || (mem.url ? { url: mem.url, ip: goodIp(mem.ip) } : null); };
+
+  /* ---- ways in: built fresh each time, from checked addresses only */
+  function way(box, cls, href, text, note) {
+    var a = document.createElement('a'); a.className = 'btn ' + cls; a.href = href;
+    var s = document.createElement('span'); s.textContent = text;
+    if (note) { var n = document.createElement('small'); n.textContent = note; s.appendChild(n); }
+    a.appendChild(s); box.appendChild(a);
   }
-  $('serial').textContent = 'Unit ' + serial;
-  function withTimeout(p, ms) { return Promise.race([p, new Promise(function (_, no) { setTimeout(function () { no(new Error('timeout')); }, ms); })]); }
-  var tries = 0, timer = null;
-  function look() {
-    withTimeout(fetch(SERVICE + '/v1/go?s=' + encodeURIComponent(serial), { cache: 'no-store' }).then(function (r) { return r.json(); }), 8000).then(function (j) {
-      if (!j || !j.ok || !/^https:\/\/[a-z0-9]{6}\.panel\.bluhourdmx\.com:7000$/.test(j.url)) {
-        $('title').textContent = 'Set up your BluHour'; state('This unit has not been online yet', 'Follow the steps below. They take about three minutes.'); setup(true); return;
-      }
-      var ip = /^(10|192\.168|172\.(1[6-9]|2\d|3[01])|169\.254|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.\d{1,3}\.\d{1,3}(\.\d{1,3})?$/.test(j.ip || '') && /^\d{1,3}(\.\d{1,3}){3}$/.test(j.ip) ? j.ip : '';
-      withTimeout(fetch(j.url + '/version', { mode: 'no-cors', cache: 'no-store' }), 5000).then(function () {
-        $('title').textContent = 'Found your BluHour'; state('Opening the lighting panel', 'One moment.'); location.replace(j.url);
-      }, function () {
-        tries++;
-        $('title').textContent = 'Your BluHour is set up';
-        state('This phone cannot reach it yet', 'Put this phone on the same Wi-Fi as the unit. If you just set the unit up, give it a few minutes to get its secure address. This page keeps looking.');
-        $('open').href = j.url; $('open').hidden = false;
-        if (ip) { $('openIp').href = 'https://' + ip + ':7000/'; $('openIp').hidden = false; }
-        setup(tries >= 6);                       /* after half a minute, show the steps again in case the unit moved to a new network */
-        clearTimeout(timer); timer = setTimeout(look, 5000);
-      });
-    }, function () {
+  function ways(box, o) {
+    var k = known(); box.textContent = '';
+    if (k && !o.ipOnly) way(box, 'btn-gold', k.url, 'Open the lighting panel', '');
+    if (k && k.ip) way(box, o.ipOnly ? 'btn-gold' : 'btn-plain', 'https://' + k.ip + ':7000/', 'Open it at ' + k.ip, 'Its address on the network. The browser warns once: choose Advanced, then Proceed.');
+    if (o.local && serial) way(box, 'btn-plain', 'https://' + serial.toLowerCase() + '.local:7000/', 'Try ' + serial.toLowerCase() + '.local', 'The unit’s own name on the network. The browser may warn once.');
+    box.hidden = !box.firstChild;
+  }
+
+  function show() {
+    var k = known(), mode = mem.mode || '', step = mem.step || 1;
+    $('serial').textContent = serial ? 'Unit ' + serial : '';
+    $('pulse').hidden = S.stopped || !serial;
+    $('again').hidden = !S.stopped;
+    if (!serial) {
       $('title').textContent = 'Set up your BluHour';
-      state('This phone is offline', 'If you are on the unit’s own Wi-Fi, carry on with step 3. Otherwise check this phone has internet and try again.'); setup(true);
+      $('stateTitle').textContent = 'Scan the code on the unit'; $('stateText').textContent = 'This page opens from the code on the back of a BluHour. You can also type the number from the label.';
+      $('find').hidden = false; $('setup').hidden = false; $('steps').className = 'steps all'; $('toAlready').hidden = true;
+      $('wait').hidden = true; $('waitNote').hidden = true; $('backText').textContent = 'Put this phone back on the Wi-Fi you gave the unit, then scan the code on the unit’s label. It opens the lighting panel.';
+      ['byWifi', 'byCable', 'joined', 'gave'].forEach(function (id) { $(id).hidden = true; }); $('how').textContent = 'If a network cable runs from your router to the unit, plug that in too and skip to step 4.';
+      return;
+    }
+    if (S.found) { $('title').textContent = 'Found your BluHour'; $('stateTitle').textContent = 'Opening the lighting panel'; $('stateText').textContent = 'One moment.'; $('choose').hidden = $('setup').hidden = $('already').hidden = $('waysTop').hidden = true; return; }
+    if (!S.looked) return;                                   /* the first answer is still on its way */
+
+    var title, st, text;
+    if (S.stopped) { title = 'Your BluHour'; st = 'Stopped looking'; text = 'This page looked for twenty minutes. Tap Look again when the unit and this phone are on the same Wi-Fi.'; }
+    else if (S.offline) { title = mode === 'setup' ? 'Set up your BluHour' : 'Your BluHour'; st = 'This phone has no internet right now'; text = mode === 'setup' && step <= 3 ? 'That is expected while it is on the unit’s own Wi-Fi. Carry on with the step below.' : 'On the unit’s own Wi-Fi that is expected. Otherwise check this phone’s Wi-Fi. This page keeps looking.'; }
+    else if (mode === 'setup') { title = 'Set up your BluHour'; st = 'This page keeps looking'; text = 'It opens the lighting panel by itself as soon as this phone can reach the unit.'; }
+    else if (mem.opened && k) { title = 'Your BluHour is out of reach'; st = 'Looking for it'; text = 'This phone has opened this unit before. Join the same Wi-Fi as the unit and the panel opens by itself.'; }
+    else { title = 'Your BluHour'; st = 'This phone cannot see the unit yet'; text = 'It may be new here, or on a different network from this phone. This page keeps looking, and opens the lighting panel by itself when it finds the unit.'; }
+    $('title').textContent = title; $('stateTitle').textContent = st; $('stateText').textContent = text;
+
+    var back = !!(mem.opened && k);                          /* a phone that has been in before: lead with the way in */
+    if (!mode && back) ways($('waysTop'), { local: false }); else $('waysTop').hidden = true;
+    $('choose').hidden = !!mode;
+    $('pickSetup').className = back ? '' : 'lead'; $('pickAlready').className = back ? 'lead' : '';
+    $('pickSetup').firstChild.textContent = back ? 'It has moved, or the Wi-Fi changed' : 'It’s new here';
+    $('pickSetup').lastChild.textContent = back ? 'Join it to a Wi-Fi again. About three minutes.' : 'First time at this venue, or the Wi-Fi has changed. About three minutes.';
+
+    $('already').hidden = mode !== 'already';
+    if (mode === 'already') { ways($('waysAlready'), { local: true }); $('whyNot').hidden = !!S.reg || S.offline; }
+
+    $('setup').hidden = mode !== 'setup';
+    if (mode === 'setup') {
+      var lis = $('steps').children;
+      for (var i = 0; i < lis.length; i++) {
+        var n = i + 1, skipped = mem.cable && (n === 2 || n === 3);
+        lis[i].className = n === step ? 'now' : n < step ? 'done' : '';
+        lis[i].hidden = !!skipped;
+        lis[i].firstChild.setAttribute('aria-expanded', n === step ? 'true' : 'false');
+      }
+      $('hot').href = HOTSPOT + '?unit=' + serial;
+      if (step === 4) {
+        var waited = Date.now() - (mem.t4 || Date.now()), fresh = S.reg && S.reg.ip && S.reg.ip !== (mem.ip0 || '');
+        $('backText').textContent = mem.cable ? 'Put this phone on the Wi-Fi that belongs to the same router as the cable. This page finds the unit and opens its lighting panel by itself.' : 'Put this phone back on the Wi-Fi you gave the unit. This page finds the unit and opens its lighting panel by itself.';
+        $('waitText').textContent = S.offline ? 'Waiting for this phone to get back online…' : fresh ? 'The unit is on your network at ' + S.reg.ip + '. Waiting for its secure address…' : S.reg ? 'Looking for the unit on this phone’s network…' : 'Waiting for the unit to come online…';
+        if (fresh || waited > LATE_MS) ways($('waysWait'), { ipOnly: true, local: waited > LATE_MS }); else $('waysWait').hidden = true;
+        $('late').hidden = !!mem.cable || waited <= LATE_MS;
+      }
+    }
+  }
+
+  /* ---- the walk-through */
+  function go(step) { mem.mode = 'setup'; mem.step = step; mem.t = Date.now(); if (step === 4 && !mem.t4) mem.t4 = Date.now(); if (step < 4) delete mem.t4; if (step < 3) delete mem.opened3; save(); restart(); show(); var li = $('steps').children[step - 1]; if (li && li.scrollIntoView && step > 1) li.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  $('pickSetup').onclick = $('toSetup').onclick = function () { mem.ip0 = S.reg ? S.reg.ip || '' : ''; delete mem.cable; go(1); };
+  $('pickAlready').onclick = $('toAlready').onclick = function () { mem.mode = 'already'; mem.t = Date.now(); save(); restart(); show(); };
+  $('byWifi').onclick = function () { delete mem.cable; go(2); };
+  $('byCable').onclick = function () { mem.cable = true; go(4); };
+  $('joined').onclick = function () { go(3); };
+  $('gave').onclick = function () { go(4); };
+  $('retry').onclick = function () { delete mem.cable; go(2); };
+  $('hot').addEventListener('click', function () { mem.opened3 = Date.now(); save(); });
+  Array.prototype.forEach.call($('steps').children, function (li, i) { li.firstChild.onclick = function () { if (serial && !(mem.cable && (i === 1 || i === 2))) go(i + 1); }; });
+  $('find').onsubmit = function (ev) { ev.preventDefault(); var v = /^(?:BH-?)?(\d{1,6})$/i.exec($('findSerial').value.trim()); if (v) location.href = location.pathname + '?BH-' + ('0000' + v[1]).slice(-Math.max(4, v[1].length)); else $('findSerial').focus(); };
+  $('again').onclick = function () { restart(); show(); };
+
+  /* ---- looking: ask the name service where the unit is, then check this phone can reach it */
+  function withTimeout(p, ms) { return Promise.race([p, new Promise(function (_, no) { setTimeout(function () { no(new Error('timeout')); }, ms); })]); }
+  var timer = null, busy = false;
+  function restart() { S.stopped = false; S.since = Date.now(); look(); }
+  function next() { clearTimeout(timer); if (S.found) return; if (Date.now() - S.since > GIVE_UP_MS) { S.stopped = true; show(); return; } timer = setTimeout(look, Date.now() - S.since > SLOW_AFTER_MS ? LOOK_MS * 2 : LOOK_MS); }
+  function reach(k) {
+    if (!k) return Promise.reject(new Error('no address'));
+    return withTimeout(fetch(k.url + '/version', { mode: 'no-cors', cache: 'no-store' }), 5000).then(function () {
+      S.found = true; mem.url = k.url; mem.ip = k.ip || ''; mem.opened = Date.now(); delete mem.mode; delete mem.step; delete mem.cable; delete mem.t4; delete mem.ip0; save();
+      show(); location.replace(k.url);
     });
   }
-  look();
+  function look() {
+    if (!serial || busy || S.found || S.stopped) return;
+    if (document.hidden) { clearTimeout(timer); return; }   /* a tab in the background waits; coming back looks at once */
+    busy = true; clearTimeout(timer);
+    withTimeout(fetch(SERVICE + '/v1/go?s=' + encodeURIComponent(serial), { cache: 'no-store' }).then(function (r) { return r.json(); }), 8000).then(function (j) {
+      S.offline = false;
+      S.reg = j && j.ok && PANEL_RE.test(j.url) ? { url: j.url, ip: goodIp(j.ip) } : null;
+      if (S.wasOffline && mem.mode === 'setup' && mem.step === 3 && mem.opened3) { mem.step = 4; mem.t4 = Date.now(); mem.t = Date.now(); save(); }   /* back online after the unit's page: on to the last step */
+      S.wasOffline = false;
+    }, function () {
+      S.offline = true; S.wasOffline = true;
+      if (mem.mode === 'setup' && mem.step === 2) { mem.step = 3; mem.t = Date.now(); save(); }      /* the internet went: this phone has joined the unit's Wi-Fi */
+    }).then(function () { return reach(known()); }).then(null, function () {}).then(function () { busy = false; S.looked = true; if (!S.found) { show(); next(); } });
+  }
+  window.addEventListener('online', look); window.addEventListener('offline', look);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { if (S.stopped) return; look(); } });
+  window.addEventListener('pageshow', function (ev) { if (ev.persisted) { S.found = false; restart(); } });
+
+  if ('serviceWorker' in navigator && !T.noWorker) { try { navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {} }
+  show(); look();
 })();
 </script>
 </body>
