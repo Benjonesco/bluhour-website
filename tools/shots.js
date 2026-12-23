@@ -45,7 +45,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
   const press = async t => { await p.evaluate(t => { const e = [...document.querySelectorAll('button')].filter(b => b.offsetParent !== null).find(b => b.textContent.trim().startsWith(t)); if (e) e.click(); }, t); await sleep(1000); };
   const step = async n => { await p.evaluate(() => document.querySelectorAll('#setup *').forEach(e => { if (e.scrollTop) e.scrollTop = 0; })); await sleep(300);
     await sharp(`patch-${n}.webp`, { x: 222, y: 76, width: 1010, height: 590 }); };
-  await p.evaluate(() => document.querySelector('button.gear').click()); await sleep(800);
+  await p.evaluate(() => (document.querySelector('#gearBtn') || document.querySelector('button.gear')).click()); await sleep(800);
   for (const d of ['1', '2', '3', '4']) await tap(d);
   await press('+ Add a light'); await p.type('#setup input[placeholder^="Search brand"]', 'sharpy'); await sleep(900);
   await p.evaluate(() => document.querySelectorAll('#setup button.fx')[1].click()); await sleep(1500); await step(1);
