@@ -8,6 +8,8 @@
   "use strict";
   var API = "https://api.github.com";
   var VAULT = "bluhour.units.vault", SESSION = "bluhour.units.session";
+  var BUSY = { install: "Installing", restart: "Restarting the app", reboot: "Restarting the board", check: "Checking", undo: "Going back", diag: "Running diagnostics",
+               "show-export": "Exporting", session: "Logging on", logoff: "Logging off", report: "Fetching" };
   var LOOK = ["session", "logoff", "report", "check", "diag"];
   var ROUNDS = 600000, IDLE_LOCK_MIN = 30, SILENT_H = 3;
   var S = { token: "", logs: "", src: "", seed: null, key: null, pub: "", login: "", branch: "",
@@ -107,9 +109,10 @@
       var names = {};
       S.tree.forEach(function (x) { var m = /^boards\/([^/]+)\//.exec(x.path); if (m) names[m[1]] = 1; });
       return Promise.all(Object.keys(names).sort().map(function (n) {
-        return Promise.all([blob("boards/" + n + "/status.json"), blob("boards/" + n + "/notes.json")]).then(function (r) {
+        return Promise.all([blob("boards/" + n + "/status.json"), blob("boards/" + n + "/notes.json"), blob("boards/" + n + "/commands.json")]).then(function (r) {
           var st = {}; try { st = JSON.parse(r[0] || "{}"); } catch (e) { /* a half-written file: treated as no report */ }
-          return { name: n, st: st, notes: notesDoc(r[1]) };
+          var cmds = []; try { cmds = (JSON.parse(r[2] || "{}").commands || []).filter(function (c) { return c && c.id && c.cmd; }); } catch (e) { cmds = []; }
+          return { name: n, st: st, notes: notesDoc(r[1]), cmds: cmds };
         });
       }));
     }).then(function (boards) { S.boards = boards; });
@@ -485,15 +488,19 @@
     var p = "boards/" + name + "/" + dir + "/";
     return S.tree.filter(function (t) { return t.path.indexOf(p) === 0; }).map(function (t) { return t.path.slice(p.length); }).sort().reverse();
   }
-  function pending(b) {                       // commands sent from this browser that the unit has not answered yet
-    var done = {};
+  function pending(b) {                       // commands the unit has not answered yet: those sent from this browser, and any
+    var done = {}, seen = {};                 // still waiting in the repository (so a reload, or another device, sees them too)
     (((b.st.commands || {}).results) || []).forEach(function (r) { done[r.id] = r; });
-    return (S.busy[b.name] || []).filter(function (c) { return !done[c.id] && c.expires * 1000 > Date.now(); });
+    return (S.busy[b.name] || []).concat(b.cmds || []).filter(function (c) {
+      if (seen[c.id] || done[c.id] || !(c.expires * 1000 > Date.now())) return false;
+      return (seen[c.id] = true);
+    });
   }
   function send(b, cmd, arg, life) {
     var fkey = b.name + ":" + cmd;
     if (S.flight[fkey] || (cmd !== "session" && pending(b).some(function (c) { return c.cmd === cmd; }))) return Promise.reject(new Error("That is already on its way to " + b.name + "."));
     S.flight[fkey] = 1;
+    render();                                 // its button goes grey now, not when GitHub has answered
     return sendNow(b, cmd, arg, life).then(function (c) { delete S.flight[fkey]; return c; }, function (e) { delete S.flight[fkey]; throw e; });
   }
   function sendNow(b, cmd, arg, life) {
@@ -520,7 +527,7 @@
     var go = function () { send(b, cmd, arg).then(function () { toast(label + " sent to " + b.name + ". Waiting for the unit."); }).catch(oops); };
     var lookOnly = (b.st.commands || {}).controls === "view" && LOOK.indexOf(cmd) < 0;
     var onItsWay = S.flight[b.name + ":" + cmd] || pending(b).some(function (c) { return c.cmd === cmd; });      // never the same thing twice while the first is on its way
-    if (onItsWay) { opt = Object.assign({}, opt, { disabled: true }); label = label + "…"; }
+    if (onItsWay) { opt = Object.assign({}, opt, { disabled: true }); label = (BUSY[cmd] || label) + "…"; }
     return h("button", { class: "btn" + (opt.danger ? " danger" : "") + (opt.gold ? " gold" : ""), "data-cmd": cmd, disabled: opt.disabled || lookOnly || false,
       title: lookOnly ? "This unit is set to look-only (REMOTE_CONTROLS=view)" : null, on: { click: function () {
       if (opt.confirm) confirmBox(label + " on " + b.name + "?", opt.confirm, label, go); else go();
@@ -564,6 +571,7 @@
     if (last && !stale && (S.busy[b.name] || []).some(function (c) { return c.id === last.id; }))
       head.push(h("div", { class: "banner " + (last.ok ? "info" : "bad"), id: "lastresult" }, (last.ok ? "Done: " : "Did not work: ") + last.cmd + ". " + last.msg));
 
+    if (ks === "on") offer(b);                 // the install and restart prompts, logged on or not
     if (!on) {
       var body;
       if (ks === "off") body = h("section", { class: "card" }, h("h2", null, "Remote control is not set up on this unit"),
@@ -578,7 +586,6 @@
           h("span", { class: "sub" }, "The unit picks this up within about " + every(st) + " and stays logged on for 30 minutes.")));
       return show(head, S.tab === "notes" ? [notesCard(b), body] : [body, notesCard(b)], st.detail === "full" && when(st.time) ? [h("p", { class: "sub" }, "As of its last report:"), healthTab(b)] : smallCard(st), historyCard(b));
     }
-    offer(b);
     // logged on: keep it open while this page is being used, for at most two hours without a click
     if (!S.autoUntil) S.autoUntil = Date.now() + 2 * 3600000;
     if (until && until.getTime() - Date.now() < 8 * 60000 && Date.now() < S.autoUntil && !document.hidden && !wait.some(function (c) { return c.cmd === "session"; }))
@@ -595,6 +602,14 @@
   }
   // After a Check for update sent from this browser comes back with a newer build downloaded, offer to install it; after
   // that install comes back, offer the restart that starts it. Each offer is made once.
+  function asked(key, set) {                   // restart prompts already shown in this browser: once per install, reloads included
+    var list = [];
+    try { list = JSON.parse(localStorage.getItem("bluhour.units.asked") || "[]"); } catch (e) { list = []; }
+    if (!Array.isArray(list)) list = [];
+    if (!set) return list.indexOf(key) >= 0;
+    if (list.indexOf(key) < 0) list.push(key);
+    try { localStorage.setItem("bluhour.units.asked", JSON.stringify(list.slice(-60))); } catch (e) { /* private browsing: asked again after a reload */ }
+  }
   function offer(b) {
     var u = b.st.update || {}, mine = {}, modal = document.getElementById("modal");
     if (!modal.hidden) return;
@@ -603,10 +618,10 @@
     var staged = (u.staged || []).filter(function (x) { return verCmp(x.build, u.on_disk) > 0; });
     var checked = res.filter(function (r) { return r.cmd === "check"; }).pop(), installed = res.filter(function (r) { return r.cmd === "install"; }).pop();
     var rkey = "restart:" + b.name + ":" + u.on_disk;
-    if (u.restart_needed && !S.offered[rkey] && !pending(b).some(function (c) { return c.cmd === "restart" || c.cmd === "install"; })) {
-      S.offered[rkey] = 1;
+    if (u.restart_needed && u.on_disk && (b.st.commands || {}).controls !== "view" && !S.offered[rkey] && !asked(rkey) && !pending(b).some(function (c) { return c.cmd === "restart" || c.cmd === "install"; })) {
+      S.offered[rkey] = 1; asked(rkey, true);
       if (installed) S.offered[installed.id] = 1;
-      confirmBox("Restart the app on " + b.name + " now?", "Build " + u.on_disk + " is installed and starts running when the lighting app restarts. That takes a few seconds; lights hold their last look and what was playing comes back. Not during a show.", "Restart the app",
+      confirmBox("Restart the app on " + b.name + " now?", "Build " + u.on_disk + " is installed and starts running when the lighting app restarts. The lights may blip for a moment while it restarts, then what was playing comes back. Best not during a show. Nothing restarts unless you choose it: Later leaves it for the Restart the app button.", "Restart the app",
         function () { send(b, "restart", "").then(function () { toast("Restart sent to " + b.name + ". Waiting for the unit."); }).catch(oops); }, "Later");
     } else if (checked && staged.length) {
       res.forEach(function (r) { if (r.cmd === "check") S.offered[r.id] = 1; });
