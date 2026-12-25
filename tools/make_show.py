@@ -195,6 +195,10 @@ show = {
         {"id": "Q1", "name": "Early evening", "loop": True, "unit": "min", "steps": [{"look": "LK01", "hold": 900, "fade": 20}, {"look": "LK02", "hold": 900, "fade": 20}, {"look": "LK03", "hold": 900, "fade": 20}]},
         {"id": "Q2", "name": "Dance floor rotation", "loop": True, "unit": "min", "steps": [{"look": k, "hold": 600, "fade": 4} for k in ("LK04", "LK05", "LK06", "LK07", "LK09")]},
         {"id": "Q3", "name": "Wind down", "loop": False, "unit": "min", "steps": [{"look": "LK06", "hold": 600, "fade": 15}, {"look": "LK12", "hold": 600, "fade": 15}]},
+        # a cue list: each look waits for the Go button
+        {"id": "Q4", "name": "Headline set", "kind": "cues", "loop": False, "unit": "s", "steps": [
+            {"look": "LK06", "fade": 4, "name": "Walk on"}, {"look": "LK04", "fade": 1, "name": "First drop"}, {"look": "LK08", "fade": 6, "name": "Breakdown"},
+            {"look": "LK07", "fade": 2, "name": "Finale"}, {"look": "LK03", "fade": 5, "name": "Encore"}]},
     ],
     "autoGroup": False, "chases": [], "looks": looks,
     "defs": {k: defs_all[k] for k in CH}, "master": 0.85, "fade": 0.6, "curve": "smooth",
