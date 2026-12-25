@@ -11,7 +11,7 @@ const top = !process.argv.includes('--keep-names');   // the phone remote keeps 
   if (blocks.length !== 1) throw new Error('expected one inline script, found ' + blocks.length);
   const out = await minify(blocks[0][1], {
     compress: { passes: 2 }, mangle: { toplevel: top }, toplevel: top,
-    format: { comments: false, preamble: '/* (c) Ben Jones Productions. All rights reserved. Not licensed for copying, reuse or redistribution. */' },
+    format: { comments: false, preamble: '/* (c) Ben Jones Co. All rights reserved. Not licensed for copying, reuse or redistribution. */' },
   });
   html = html.replace(blocks[0][0], () => '<script>' + out.code.replace(/<\/script/g, '<\\/script') + '</script>');
   html = html.replace(/<!--[\s\S]*?-->/g, '');
