@@ -14,7 +14,7 @@
   var ROUNDS = 600000, IDLE_LOCK_MIN = 30, SILENT_H = 3;
   var S = { token: "", logs: "", src: "", seed: null, key: null, pub: "", login: "", branch: "",
             tree: [], blobs: {}, boards: [], view: "fleet", unit: "", tab: "health", timer: 0, lastTouch: Date.now(),
-            ownerKey: null, releases: null, push: "", pushTok: "", pushBusy: false, pushErr: "", relAt: 0, relErr: "", offered: {}, flight: {}, autoUntil: 0, text: {}, busy: {}, archived: {} };
+            ownerKey: null, releases: null, bio: null, bioPass: "", bioTried: false, bioAsked: false, push: "", pushTok: "", pushBusy: false, pushErr: "", relAt: 0, relErr: "", offered: {}, flight: {}, autoUntil: 0, text: {}, busy: {}, archived: {} };
   var TOPICS = { lights: "Lights not responding", color: "Wrong colors or levels", panel: "Screen slow or stuck", connect: "Cannot connect a phone or tablet", sound: "Sound reactive not working", other: "Something else" };
   var app = document.getElementById("app");
 
@@ -345,7 +345,62 @@
       if (want && unitOf(want)) openUnit(want, "notes");
     });
   }
+  // ---------------------------------------------------------------- Face ID (only inside the BluHour Fleet app)
+  // The app keeps the passphrase in the phone's keychain, readable only after Face ID, and answers these four messages.
+  // The page never stores the passphrase itself: it is asked for at unlock and handed over only on a tap.
+  function bio(msg) {
+    var hnd = ((window.webkit || {}).messageHandlers || {}).bluhourUnlock;
+    if (!hnd || typeof hnd.postMessage !== "function") return Promise.reject(new Error("not in the app"));
+    try { return Promise.resolve(hnd.postMessage(msg)).then(function (r) { return r || {}; }); } catch (e) { return Promise.reject(e); }
+  }
+  function bioName() { return (S.bio || {}).biometry === "touchid" ? "Touch ID" : "Face ID"; }
+  function bioForget() { S.bioPass = ""; if (S.bio) S.bio.saved = false; return bio({ op: "forget" }).catch(function () { /* not in the app, or nothing saved */ }); }
+  function unlockWith(p) {                    // the saved setup, opened with this passphrase; err.wrong when it is not the one
+    var v = JSON.parse(localStorage.getItem(VAULT));
+    return pbkdf(p, unb64(v.salt)).then(function (bits) {
+      return crypto.subtle.importKey("raw", bits, "AES-GCM", false, ["decrypt"]);
+    }).then(function (k) {
+      return crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(v.iv) }, k, unb64(v.data)).catch(function () { var e = new Error("That passphrase is not right."); e.wrong = true; throw e; });
+    }).then(function (plain) { return open(JSON.parse(new TextDecoder().decode(plain)), p); });
+  }
+  function bioWhy(why) {                       // the app's reason when Face ID cannot be used, in words
+    var n = bioName();
+    return { denied: n + " is turned off for BluHour Fleet. Turn it on in Settings, BluHour Fleet, " + n + ".",
+      notEnrolled: n + " is not set up on this phone. Set it up in Settings, then unlock here by typing once.",
+      lockedOut: n + " is locked after too many tries. Unlock the phone with its passcode, then try again." }[why] || "";
+  }
+  function bioState(r) { return { saved: !!r.saved, biometry: r.biometry || "none", why: typeof r.why === "string" ? r.why : "" }; }
+  function bioSave() {                         // only ever called from a tap
+    var p = S.bioPass, n = bioName(); S.bioPass = "";
+    if (!p) return;
+    bio({ op: "save", passphrase: p }).then(function (r) {
+      S.bio.saved = !!r.saved;
+      toast(r.saved ? n + " will unlock this page next time." : n + " could not be turned on. " + bioWhy(r.why));
+    }, function () { toast(n + " could not be turned on."); }).then(render);
+  }
+  function bioOffer() {                        // straight after a typed unlock, over whatever the page shows; the card is the second chance
+    var n = bioName();
+    if (!document.getElementById("modal").hidden) return;      // another question is up: the card on the units screen still offers it
+    confirmBox("Use " + n + " next time?", "Open this page with " + n + " in place of typing the passphrase. The passphrase is then kept in this phone's keychain, on this phone only, and released only after " + n + ". Typing it always still works.",
+      "Use " + n, bioSave, "Not now");
+  }
+  function bioCard() {
+    if (!S.bioAsked) {                         // the page was reopened already unlocked: ask once whether Face ID is in use
+      S.bioAsked = true;
+      if (!S.bio) bio({ op: "has" }).then(function (r) { S.bio = bioState(r); if (S.token && S.view === "fleet" && !typing()) render(); }, function () { /* not in the app */ });
+    }
+    if (!S.bio || !S.bio.biometry || S.bio.biometry === "none") return null;
+    var n = bioName();
+    if (S.bioPass && !S.bio.saved) return h("section", { class: "card", id: "biocard" }, h("h2", null, n),
+      h("p", { class: "sub" }, "Open this page with " + n + " in place of typing the passphrase. The passphrase is then kept in this phone's keychain, on this phone only, and released only after " + n + ". Typing it always still works."),
+      h("div", { class: "row" }, h("button", { class: "btn gold", id: "biosave", on: { click: bioSave } }, "Use " + n + " next time"), h("button", { class: "btn quiet", id: "biolater", on: { click: function () { S.bioPass = ""; render(); } } }, "Not now")));
+    if (S.bio.saved) return h("section", { class: "card", id: "biocard" }, h("h2", null, n),
+      h("div", { class: "row" }, h("span", null, n + " unlocks this page on this phone."), h("span", { class: "grow" }),
+        h("button", { class: "btn small quiet", id: "biostop", on: { click: function () { bioForget().then(function () { toast("The passphrase has been removed from this phone's keychain."); render(); }); } } }, "Stop using " + n)));
+    return null;
+  }
   function lock() {
+    S.bioPass = ""; S.bioTried = true;        // after a lock Face ID waits for its button
     sessionStorage.removeItem(SESSION);
     clearTimeout(S.timer);
     S.pushTok = ""; S.push = ""; S.releases = null; S.relAt = 0; S.relErr = ""; S.token = ""; S.seed = null; S.key = null; S.tree = []; S.blobs = {}; S.boards = []; S.text = {}; S.wantUnit = "";
@@ -384,20 +439,45 @@
     function fail(e) { err.textContent = e.message || String(e); go.disabled = false; go.textContent = has ? "Unlock" : "Save and open"; }
     if (!window.isSecureContext || !crypto.subtle) return show(h("section", { class: "card login" }, h("h1", null, "Units"), h("p", { class: "err" }, "This page only works over https.")));
     if (has) {
+      var face = h("button", { class: "btn", type: "button", id: "biounlock", hidden: true, on: { click: function () { withFace(); } } }, "Unlock with Face ID");
+      var withFace = function () {            // ask the app for the passphrase (it shows Face ID) and open with it
+        face.disabled = true; err.textContent = "";
+        bio({ op: "get" }).then(function (r) {
+          if (!r.passphrase) throw new Error("nothing saved");
+          go.disabled = true; go.textContent = "Unlocking…";
+          return unlockWith(String(r.passphrase)).catch(function (e) {
+            if (!e.wrong) throw e;
+            return bioForget().then(function () { face.hidden = true; var x = new Error("The passphrase saved for " + bioName() + " no longer opens this device, so it has been removed. Type the passphrase."); x.shown = true; throw x; });
+          });
+        }).catch(function (e) {                // cancelled or not recognised: typing still works, and so does another try
+          face.disabled = false; go.disabled = false; go.textContent = "Unlock";
+          if (e && (e.shown || e.status)) err.textContent = e.message;
+        });
+      };
+      var why = h("p", { class: "sub", id: "biowhy", hidden: true });
+      var ready = bio({ op: "has" }).then(function (r) {
+        S.bio = bioState(r);
+        if (!document.body.contains(face)) return;
+        if (bioWhy(S.bio.why)) { why.textContent = bioWhy(S.bio.why); why.hidden = false; }
+        if (!S.bio.saved || S.bio.biometry === "none") return;
+        face.textContent = "Unlock with " + bioName(); face.hidden = false;
+        if (!S.bioTried) { S.bioTried = true; withFace(); }      // once per load of the page; after a lock it waits for the button
+      }, function () { S.bio = null; });
       return show(h("form", { class: "card login", on: { submit: function (ev) {
         ev.preventDefault(); go.disabled = true; go.textContent = "Unlocking…"; err.textContent = "";
-        var v = JSON.parse(localStorage.getItem(VAULT));
-        pbkdf(pass.value, unb64(v.salt)).then(function (bits) {
-          return crypto.subtle.importKey("raw", bits, "AES-GCM", false, ["decrypt"]);
-        }).then(function (k) {
-          return crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(v.iv) }, k, unb64(v.data)).catch(function () { throw new Error("That passphrase is not right."); });
-        }).then(function (plain) { return open(JSON.parse(new TextDecoder().decode(plain)), pass.value); }).catch(fail);
+        var p = pass.value;
+        unlockWith(p).then(function () {
+          return ready.then(function () {       // a slow answer from the app cannot skip the offer
+            if (!S.token || !S.bio || S.bio.biometry === "none" || S.bio.saved) return;
+            S.bioPass = p; render(); bioOffer();      // kept in memory only, until the offer is answered or the page locks
+          });
+        }).catch(fail);
       } } },
         h("h1", null, "Units"),
-        h("label", null, "Passphrase", pass), err,
+        h("label", null, "Passphrase", pass), err, face, why,
         h("div", { class: "row" }, go, h("span", { class: "grow" }),
           h("button", { class: "btn quiet", type: "button", on: { click: function () {
-            confirmBox("Forget this device?", "The saved token is removed from this browser. You will need the GitHub token and your passphrase to set it up again.", "Forget", function () { localStorage.removeItem(VAULT); loginView(); });
+            confirmBox("Forget this device?", "The saved token is removed from this browser. You will need the GitHub token and your passphrase to set it up again.", "Forget", function () { localStorage.removeItem(VAULT); bioForget(); loginView(); });
           } } }, "Forget this device"))));
     }
     var token = h("input", { type: "password", autocomplete: "off", placeholder: "github_pat_…" });
@@ -419,6 +499,7 @@
         return crypto.subtle.importKey("raw", bits, "AES-GCM", false, ["encrypt"]);
       }).then(function (k) { return crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, k, utf8(JSON.stringify(d))); }).then(function (ct) {
         localStorage.setItem(VAULT, JSON.stringify({ salt: b64(salt), iv: b64(iv), data: b64(ct) }));
+        bioForget();                            // a new setup may have a new passphrase: a saved one is not carried over
       }).catch(function (e) { sessionStorage.removeItem(SESSION); S.token = ""; loginView(e.message || String(e)); });
     } } },
       h("h1", null, "Set up this device"),
@@ -524,6 +605,7 @@
         : h("section", { class: "card" }, h("p", null, "No unit has reported yet. A unit appears here after its first report: on the unit, run ", h("span", { class: "mono" }, "sudo bluhour-remote report"), ".")),
       releasesCard(),
       pushCard(),
+      bioCard(),
       h("section", { class: "card" }, h("h2", null, "Owner key"),
         h("p", { class: "sub" }, "A unit takes commands from this page only when this line is in its settings file, /etc/bluhour/remote.conf. Until then the page can only show what the unit reports."),
         keyBox("ownerkey")),
