@@ -69,6 +69,17 @@ After a new demo build, also raise `DEMO_V` in `js/site.js` and the `?v=` on the
 holds no data and no secrets: after sign-in it reads a private repository straight from the browser, and it
 talks to api.github.com and nothing else. Its setup is described with the unit software, not here.
 
+## u/ (the code on every unit's label)
+
+`u/index.html` is the page behind the QR code on the back of each unit, `bluhourdmx.com/u/?BH-0001`. That address
+is printed on labels, so it must never change. The page asks the BluHour name service where the unit is. If the
+phone can reach the unit it opens the lighting panel. If not, it asks whether the unit is new here or already
+running, and walks through joining it to the venue's Wi-Fi or lists the ways into a running panel. `u/sw.js`
+keeps a copy of the page on the phone, because a phone on the unit's own Wi-Fi has no internet.
+
+`node tools/test_unit_page.mjs [folder for pictures]` checks the page in Chrome at phone size against stand-ins
+for the name service and a unit (40 checks). It needs Playwright.
+
 ## Newsletter and email blasts
 
 Subscribers and sending live at Brevo. The site never talks to Brevo directly, because Brevo's form
