@@ -52,6 +52,14 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
   await p.evaluate(() => { const e = [...document.querySelectorAll('.recipes .tile')].find(b => b.textContent.trim().startsWith('Ocean wave')); if (e) e.click(); }); await sleep(1200); await pick('[data-lab=addlayer]'); /* v1.60: with a second layer */ await sleep(3000); await part('lab-effects');
   await pick('[data-lab=back]'); await pick('.dlgchoice:nth-child(2)');
   await tap('Sequences'); await sleep(800); await part('lab-sequences'); await tap('Schedule'); await sleep(1200); await part('lab-schedule');
+  /* v1.67: a cue list running, with the Go bar over Home; it is stopped again afterwards */
+  await tap('Sequences'); await sleep(600); await press('Headline set'); await press('Start at cue 1'); await sleep(1200); await press('GO'); await sleep(2500); await sec('looks'); await sleep(2500);
+  const gobar = () => p.evaluate(() => { const go = [...document.querySelectorAll('button')].find(b => b.offsetParent !== null && b.textContent.trim() === 'GO'); return go ? go.parentElement.textContent.replace(/\s+/g, ' ').trim() : ''; });
+  if (!/Cue 2 of 5/i.test(await gobar())) throw new Error('Cue list: the Go bar is not showing cue 2 of 5');
+  await part('lab-cues');
+  await pick('[data-cue=stop]');   /* the bar asks before it stops */
+  await p.evaluate(() => { const d = [...document.querySelectorAll('button')].filter(b => b.offsetParent !== null && b.textContent.trim() === 'Stop').pop(); if (d) d.click(); }); await sleep(900);
+  if (await gobar()) throw new Error('Cue list: still running after stop');
   /* the patch tutorial on the Getting started page: the four steps of Setup > Patch > Add a light (setup PIN 1234 in the demo show) */
     const step = async n => { await p.evaluate(() => document.querySelectorAll('#setup *').forEach(e => { if (e.scrollTop) e.scrollTop = 0; })); await sleep(300);
     await sharp(`patch-${n}.webp`, { x: 222, y: 76, width: 1010, height: 590 }); };
