@@ -62,7 +62,10 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
   if (await gobar()) throw new Error('Cue list: still running after stop');
   /* the patch tutorial on the Getting started page: the four steps of Setup > Patch > Add a light (setup PIN 1234 in the demo show) */
     const step = async n => { await p.evaluate(() => document.querySelectorAll('#setup *').forEach(e => { if (e.scrollTop) e.scrollTop = 0; })); await sleep(300);
-    await sharp(`patch-${n}.webp`, { x: 222, y: 76, width: 1010, height: 590 }); };
+    /* v1.68: Setup is a size smaller, so the frame is placed from the wizard's own heading */
+    const at = await p.evaluate(() => { const e = document.querySelector('#setup .stepno'); const r = e && e.getBoundingClientRect(); return r ? { x: r.left, y: r.top } : null; });
+    if (!at) throw new Error('Patch tutorial: the Add a light heading was not found');
+    await sharp(`patch-${n}.webp`, { x: Math.max(0, Math.min(270, Math.round(at.x) - 18)), y: Math.max(0, Math.round(at.y) - 16), width: 1010, height: 590 }); };
   await p.evaluate(() => (document.querySelector('#gearBtn') || document.querySelector('button.gear')).click()); await sleep(800);
   for (const d of ['1', '2', '3', '4']) await tap(d);
   await press('+ Add a light'); await p.type('#setup input[placeholder^="Search brand"]', 'sharpy'); await sleep(900);
