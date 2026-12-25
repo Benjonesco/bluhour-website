@@ -115,15 +115,16 @@
     <p>Health reports, logs, problem reports, show backups and exported shows are kept in a private repository on GitHub. BluHour opens it to support your unit. It is not encrypted there, so GitHub, as the host, is technically able to read it. Each BluHour unit also holds an access key to that repository so that it can send its reports. If a unit is stolen we cancel its key. <mark>to confirm: how long reports, logs, backups and problem reports are kept</mark></p>
 
     <h2>The BluHour app for iPhone and iPad</h2>
-    <p><mark>to confirm: this section is written ahead of the app and is checked against the app before either is released</mark></p>
-    <p>The app is a remote for a BluHour unit. It talks to the unit in your venue over your own network. Using it does not create an account with BluHour.</p>
+    <p><mark>to confirm: this section follows the plan for the app and is checked against the finished app before either is released</mark></p>
+    <p>The app is a remote for a BluHour unit. It talks only to the unit in your venue. It does not talk to any BluHour server, and it has no account, no sign-in and no place to enter your name or email.</p>
     <ul>
-      <li><b>What the app collects for BluHour.</b> Nothing by itself. The app has no advertising and no tracking, and it does not follow you across other apps or websites. <mark>to confirm: no analytics or crash reporting kit is built into the app</mark></li>
-      <li><b>What stays on your device.</b> The units you have connected to and your settings for the app. Deleting the app removes them. <mark>to confirm: exactly what the app stores, and that it does not store the setup PIN</mark></li>
-      <li><b>Local network.</b> The app asks for permission to find devices on your local network, which is how it reaches the unit. <mark>to confirm: any other permission the app asks for, such as the microphone, Bluetooth, camera or notifications, and what each is used for</mark></li>
+      <li><b>What the app collects.</b> Nothing. It has no analytics, no advertising and no code from other companies, and it does not follow you across other apps or websites.</li>
+      <li><b>What stays on your device.</b> The list of units you have opened (each unit's name, serial number and address on your network) and which one you used last. Removing a unit from the list, or deleting the app, clears it. The app does not keep show files. <mark>to confirm: the app does not remember a unit's setup PIN</mark></li>
+      <li><b>Bluetooth.</b> Used once, when you set up a unit, to find it nearby and give it your venue's Wi-Fi name and password. The password goes to the unit and is not kept on your device.</li>
+      <li><b>Local network.</b> The app asks for permission to find devices on your local network, which is how it reaches your unit after setup.</li>
+      <li><b>What it never uses.</b> The microphone, camera, location, contacts and photos. It sends no notifications. <mark>to confirm: a later version may use the camera to scan the code on a unit's label, and this page changes first if so</mark></li>
       <li><b>What goes through the unit.</b> A problem report sent from the app is handled the same way as one sent from a wall panel, described above.</li>
-      <li><b>Demo mode.</b> The app can be tried without a unit. Nothing in demo mode leaves your device.</li>
-      <li><b>Apple.</b> If you get the app from the App Store or TestFlight, Apple handles the download and may share crash and usage figures with us if you have agreed to that in your device settings. Those figures do not identify you.</li>
+      <li><b>Apple.</b> Apple handles the download. If you have switched on sharing with app developers in your device settings, Apple passes us crash reports that do not identify you.</li>
     </ul>
 
     <h2>How long we keep things</h2>
