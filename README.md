@@ -55,7 +55,7 @@ If a new build adds or renames a screen, edit the list in `tools/shots.js` and t
 
 ## Rights
 
-Copyright Ben Jones Productions. All rights reserved. The demo is published for evaluation only and is not
+Copyright Ben Jones Co. All rights reserved. The demo is published for evaluation only and is not
 licensed for copying, reuse or redistribution.
 
 ## After changing css/site.css or js/site.js

@@ -119,7 +119,7 @@
       ? '<p style="margin:0 0 10px">You are getting this because this address was entered at <a href="' + SITE + '" style="color:' + C.muted + '">bluhourdmx.com</a>.</p>'
       : '<p style="margin:0 0 10px">You are getting this because you subscribed at <a href="' + SITE + '" style="color:' + C.muted + '">bluhourdmx.com</a>.</p>' +
         '<p style="margin:0 0 10px"><a href="{{ update_profile }}" style="color:' + C.soft + '">Change your topics</a> &nbsp;|&nbsp; <a href="{{ unsubscribe }}" style="color:' + C.soft + '">Unsubscribe</a> &nbsp;|&nbsp; <a href="{{ mirror }}" style="color:' + C.soft + '">View in a browser</a></p>';
-    foot += '<p style="margin:0">BluHour is made by Ben Jones Productions' + (addr ? '<br>' + addr : '') + '</p>';
+    foot += '<p style="margin:0">BluHour is made by Ben Jones Co' + (addr ? '<br>' + addr : '') + '</p>';
 
     return '<!DOCTYPE html>\n<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="x-apple-disable-message-reformatting">\n<meta name="color-scheme" content="dark">\n<meta name="supported-color-schemes" content="dark">\n' +
       '<title>' + esc(d.subject) + '</title>\n<!--[if mso]><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml><![endif]-->\n' +
