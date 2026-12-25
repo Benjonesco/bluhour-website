@@ -14,7 +14,7 @@
   var ROUNDS = 600000, IDLE_LOCK_MIN = 30, SILENT_H = 3;
   var S = { token: "", logs: "", src: "", seed: null, key: null, pub: "", login: "", branch: "",
             tree: [], blobs: {}, boards: [], view: "fleet", unit: "", tab: "health", timer: 0, lastTouch: Date.now(),
-            ownerKey: null, releases: null, relAt: 0, relErr: "", offered: {}, flight: {}, autoUntil: 0, text: {}, busy: {}, archived: {} };
+            ownerKey: null, releases: null, push: "", pushTok: "", pushBusy: false, pushErr: "", relAt: 0, relErr: "", offered: {}, flight: {}, autoUntil: 0, text: {}, busy: {}, archived: {} };
   var TOPICS = { lights: "Lights not responding", color: "Wrong colors or levels", panel: "Screen slow or stuck", connect: "Cannot connect a phone or tablet", sound: "Sound reactive not working", other: "Something else" };
   var app = document.getElementById("app");
 
@@ -103,6 +103,65 @@
       return gh("PUT", repoPath(path), { body: body });
     });
   }
+  // ---------------------------------------------------------------- alerts on this phone (only inside the BluHour Fleet app)
+  // The app sets window.bluhourApp.push = { token, device } and fires "bluhourapp-push" when the token arrives or changes.
+  // The page files the token in push.json in the private reports repository, where the alert sender reads it.
+  var PUSHOFF = "bluhour.units.pushoff", PUSH_MAX = 5;
+  function appPush() {
+    var p = (window.bluhourApp || {}).push;
+    if (!p || typeof p.token !== "string" || !/^[0-9a-f]{64,200}$/i.test(p.token)) return null;
+    return { token: p.token.toLowerCase(), device: String(p.device || "iPhone").replace(/[^\w .'()-]/g, "").slice(0, 40) || "iPhone" };
+  }
+  function pushDevices(text) {
+    var d = []; try { d = JSON.parse(text || "{}").devices; } catch (e) { d = []; }
+    return (Array.isArray(d) ? d : []).filter(function (x) { return x && typeof x.token === "string" && /^[0-9a-f]{64,200}$/.test(x.token); });
+  }
+  function pushStamp() { return new Date().toISOString().slice(0, 19).replace("T", " ") + " +0000"; }
+  function pushWrite(change, message) {       // read, change, write: other phones' entries are kept
+    return gh("GET", repoPath("push.json"), { raw: true, missing: null }).then(function (t) {
+      var before = pushDevices(t), after = change(before.slice());
+      if (JSON.stringify(after) === JSON.stringify(before) && t) return after;
+      return putFile("push.json", JSON.stringify({ devices: after }, null, 1) + "\n", message).then(function () { return after; });
+    });
+  }
+  function pushSync(turnOn) {
+    var p = appPush();
+    if (!p || !S.token || S.pushBusy) return;
+    if (turnOn) { try { localStorage.removeItem(PUSHOFF); } catch (e) { /* nothing kept */ } }
+    else if (S.pushTok === p.token) return;
+    var off = ""; try { off = localStorage.getItem(PUSHOFF) || ""; } catch (e) { off = ""; }
+    S.pushTok = p.token;
+    if (off === p.token) { S.push = "off"; return; }
+    S.pushBusy = true; S.push = "saving";
+    pushWrite(function (d) {
+      if (d.some(function (x) { return x.token === p.token; })) return d;
+      d.push({ token: p.token, device: p.device, added: pushStamp() });
+      return d.slice(-PUSH_MAX);
+    }, "Alerts: add " + p.device).then(function () { S.push = "on"; }, function (e) { S.push = "error"; S.pushErr = e.message || ""; })
+      .then(function () { S.pushBusy = false; if (S.token && S.view === "fleet" && !typing()) render(); });
+  }
+  function pushRemove() {
+    var p = appPush();
+    if (!p || S.pushBusy) return;
+    S.pushBusy = true;
+    pushWrite(function (d) { return d.filter(function (x) { return x.token !== p.token; }); }, "Alerts: remove " + p.device).then(function () {
+      try { localStorage.setItem(PUSHOFF, p.token); } catch (e) { /* comes back on at the next unlock */ }
+      S.push = "off"; toast("Alerts are off for this phone.");
+    }, oops).then(function () { S.pushBusy = false; render(); });
+  }
+  function pushCard() {
+    var p = appPush();
+    if (!p || !S.push) return null;
+    var line = { on: "on", off: "off", saving: "turning on…", error: "could not be turned on" }[S.push];
+    return h("section", { class: "card", id: "pushcard" }, h("h2", null, "Alerts"),
+      h("div", { class: "row" }, h("span", { id: "pushline" }, "Alerts on this phone: ", h("b", null, line)), h("span", { class: "grow" }),
+        S.push === "on" ? h("button", { class: "btn small quiet", id: "pushremove", disabled: S.pushBusy, on: { click: pushRemove } }, "Remove") :
+        S.push === "saving" ? null : h("button", { class: "btn small", id: "pushon", disabled: S.pushBusy, on: { click: function () { pushSync(true); render(); } } }, S.push === "error" ? "Try again" : "Turn on")),
+      h("p", { class: "sub" }, S.push === "error" ? "GitHub said: " + S.pushErr + ". The token needs Contents: Read and write on the reports repository."
+        : "This phone (" + p.device + ") is told when a unit goes down, loses its DMX link, fails an update or goes silent. Its address for alerts is kept in your private reports repository."));
+  }
+  window.addEventListener("bluhourapp-push", function () { pushSync(); });
+
   function loadTree() {
     return gh("GET", "/repos/" + S.logs + "/git/trees/" + encodeURIComponent(S.branch) + "?recursive=1").then(function (t) {
       S.tree = (t.tree || []).filter(function (x) { return x.type === "blob"; });
@@ -289,7 +348,7 @@
   function lock() {
     sessionStorage.removeItem(SESSION);
     clearTimeout(S.timer);
-    S.releases = null; S.relAt = 0; S.relErr = ""; S.token = ""; S.seed = null; S.key = null; S.tree = []; S.blobs = {}; S.boards = []; S.text = {}; S.wantUnit = "";
+    S.pushTok = ""; S.push = ""; S.releases = null; S.relAt = 0; S.relErr = ""; S.token = ""; S.seed = null; S.key = null; S.tree = []; S.blobs = {}; S.boards = []; S.text = {}; S.wantUnit = "";
     document.getElementById("who").textContent = "";
     document.getElementById("lock").hidden = true;
     loginView();
@@ -464,6 +523,7 @@
         h("tbody", null, rows)))
         : h("section", { class: "card" }, h("p", null, "No unit has reported yet. A unit appears here after its first report: on the unit, run ", h("span", { class: "mono" }, "sudo bluhour-remote report"), ".")),
       releasesCard(),
+      pushCard(),
       h("section", { class: "card" }, h("h2", null, "Owner key"),
         h("p", { class: "sub" }, "A unit takes commands from this page only when this line is in its settings file, /etc/bluhour/remote.conf. Until then the page can only show what the unit reports."),
         keyBox("ownerkey")),
@@ -822,6 +882,7 @@
   function typing() { var a = document.activeElement; return a && (a.tagName === "INPUT" || a.tagName === "SELECT" || a.tagName === "TEXTAREA") && app.contains(a) && (a.type !== "file" ? a.value : a.files.length); }
   function refresh(manual) {
     loadReleases();
+    pushSync();
     return loadTree().then(function () { if (manual || !typing()) render(); schedule(); }).catch(function (e) { oops(e); if (S.token) schedule(60000); });
   }
   function schedule(ms) {
