@@ -27,7 +27,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
     if (!ok) console.log('could not find "' + t + '" (the panel layout may have changed)'); await sleep(900);
   };
   const sec = async s => { await p.evaluate(s => document.querySelector(`button[data-sec="${s}"]`).click(), s); await sleep(1500); };
-  const look = async n => { await sec('looks'); await tap('Live'); await tap(n); await tap('Simple'); };
+  const look = async n => { await sec('looks'); await tap('Full'); await tap(n); await tap('Simple'); };
   /* close-ups are taken at twice the pixel density, so they stay sharp when a page shows them large */
   const sharp = async (file, clip) => { await p.setViewport({ width: 1280, height: 800, deviceScaleFactor: 2.5 }); await sleep(900); await p.screenshot({ path: path.join(out, file), type: 'webp', quality: 86, clip }); await p.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1.25 }); await sleep(600); };
   const crop = n => sharp(`room-${n}.webp`, { x: 190, y: 268, width: 1018, height: 380 });   // the 3D picture alone, for the feature cards
@@ -40,12 +40,18 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
     const press = async t => { await p.evaluate(t => { const e = [...document.querySelectorAll('button')].filter(b => b.offsetParent !== null).find(b => b.textContent.trim().startsWith(t)); if (e) e.click(); }, t); await sleep(1000); };
   /* Overrides is shown in use: one group held at white and the strobes locked off, then everything is released again */
   const ov = (g, what) => p.evaluate((g, what) => { const c = [...document.querySelectorAll('#main .ovcard')].find(e => e.textContent.trim().startsWith(g)); const bt = c && [...c.querySelectorAll('button')].find(b => b.textContent.trim().startsWith(what)); if (bt) bt.click(); return !!bt; }, g, what);
-  /* v1.70: the Faders page is gone; group levels live on Home's Live view, which gets its own picture */
-  await sec('looks'); await tap('Live'); await sleep(1500); await shot('live'); await tap('Simple');
+  /* v1.75: the Groups page, with a few faders pulled down; they are handed back to the show afterwards */
+  await sec('groups');
+  for (const [g, v] of [['Wash lights', .8], ['Spots', .65], ['Dance floor', .9], ['Strobes', .3], ['Wall washes', .55], ['Bars', .7], ['Lounge', .4]]) {
+    const at = await p.evaluate(g => { const n = [...document.querySelectorAll('.gfn')].find(e => e.querySelector('b').textContent.trim() === g); if (!n) return null; const a = n.parentElement.getBoundingClientRect(), b = n.getBoundingClientRect(); return { x: a.left + a.width / 2, top: a.top, h: b.top - a.top }; }, g);
+    if (!at) throw new Error('Groups: no fader for ' + g);
+    await p.mouse.click(at.x, at.top + at.h * (1 - v)); await sleep(500); }
+  await sleep(800); await shot('groups'); await p.evaluate(() => document.querySelector('[data-grp=all]').click()); await sleep(700);
+  if (await p.evaluate(() => !document.querySelector('[data-grp=all]').disabled)) throw new Error('Groups: a fader is still held');
   for (const s of ['design', 'sound', 'overrides', 'oneone', 'lab']) { await sec(s); await sleep(1500);
     if (s === 'overrides') { for (const [g, w] of [['Auras', 'White'], ['Strobes', 'Off'], ['Strobes', 'Lock']]) { if (!(await ov(g, w))) throw new Error('Overrides: no ' + w + ' on ' + g); await sleep(700); } }
     await shot(s);
-    if (s === 'overrides') { await ov('Strobes', 'Unlock'); await sleep(500); await press('Release all'); await sleep(700);
+    if (s === 'overrides') { await ov('Strobes', 'Unlock'); await sleep(500); await ov('Strobes', 'Show'); await sleep(400); await ov('Auras', 'Show'); await sleep(700);
       if (await p.evaluate(() => !!document.querySelector('#main .ovcard.on'))) throw new Error('Overrides: a group is still held'); } }
   /* the Lab's other two tabs, for the schedule walk-through on the What it does page */
   const part = n => sharp(`${n}.webp`, { x: 168, y: 84, width: 1112, height: 624 });
