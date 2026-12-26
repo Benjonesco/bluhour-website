@@ -6,6 +6,7 @@
   var SITE = 'https://bluhourdmx.com';
   var ART = SITE + '/assets/email/';
   var FONT = "'Helvetica Neue',Helvetica,Arial,sans-serif";
+  var MARK_H = 30;   /* the footer mark, assets/email/mark.png, at 26 wide */
   var MONO = "'SFMono-Regular',Menlo,Consolas,'Courier New',monospace";
   var C = { night: '#07111D', navy: '#0B1A2B', panel: '#10253C', line: '#1E3A59', blue: '#3F7DFF', gold: '#F5A623', text: '#EAF1FB', soft: '#C3D1E6', muted: '#93A7C1' };
 
@@ -114,12 +115,16 @@
     var b = button(d.btnLabel, btn);
     if (b) out.push(row(b, '4px 0 8px'));
 
-    var addr = lines(d.address).map(esc).join(' &middot; ');
+    /* The footer: the mark, why the reader got this, the three links on one line, then who sends it and from
+       where. Each link and each line of the address stays whole, so nothing breaks mid-phrase on a phone. */
+    var addr = lines(d.address).map(function (l) { return '<span style="white-space:nowrap">' + esc(l) + '</span>'; }).join('<br>');
+    var link = function (href, words) { return '<a href="' + href + '" style="color:' + C.soft + ';text-decoration:underline;white-space:nowrap">' + words + '</a>'; };
+    var dot = ' <span style="color:' + C.line + '">&nbsp;&bull;&nbsp;</span> ';
     var foot = isConfirm
-      ? '<p style="margin:0 0 10px">You are getting this because this address was entered at <a href="' + SITE + '" style="color:' + C.muted + '">bluhourdmx.com</a>.</p>'
-      : '<p style="margin:0 0 10px">You are getting this because you subscribed at <a href="' + SITE + '" style="color:' + C.muted + '">bluhourdmx.com</a>.</p>' +
-        '<p style="margin:0 0 10px"><a href="{{ update_profile }}" style="color:' + C.soft + '">Change your topics</a> &nbsp;|&nbsp; <a href="{{ unsubscribe }}" style="color:' + C.soft + '">Unsubscribe</a> &nbsp;|&nbsp; <a href="{{ mirror }}" style="color:' + C.soft + '">View in a browser</a></p>';
-    foot += '<p style="margin:0">BluHour is made by Ben Jones Co' + (addr ? '<br>' + addr : '') + '</p>';
+      ? '<p style="margin:0 0 14px;color:' + C.soft + '">This address was entered at ' + link(SITE, 'bluhourdmx.com') + '.</p>'
+      : '<p style="margin:0 0 12px;color:' + C.soft + '">You subscribed at ' + link(SITE, 'bluhourdmx.com') + '.</p>' +
+        '<p style="margin:0 0 18px">' + link('{{ update_profile }}', 'Change topics') + dot + link('{{ unsubscribe }}', 'Unsubscribe') + dot + link('{{ mirror }}', 'View in browser') + '</p>';
+    foot += '<p style="margin:0;font-size:12px;line-height:1.7"><strong style="font-weight:600;color:' + C.soft + '">BluHour</strong> is made by Ben Jones Co' + (addr ? '<br>' + addr : '') + '</p>';
 
     return '<!DOCTYPE html>\n<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="x-apple-disable-message-reformatting">\n<meta name="color-scheme" content="dark">\n<meta name="supported-color-schemes" content="dark">\n' +
       '<title>' + esc(d.subject) + '</title>\n<!--[if mso]><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml><![endif]-->\n' +
@@ -129,13 +134,15 @@
       (d.preview ? '<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:' + C.night + '">' + esc(d.preview) + '</div>\n' : '') +
       '<table role="presentation" class="gn" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="' + C.night + '"><tr><td align="center" style="padding:24px 10px">\n' +
       '<table role="presentation" class="wrap" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px">\n' +
-      '<tr><td class="pad" style="padding:6px 36px 20px"><a href="' + SITE + '"><img src="' + ART + 'logo.png" width="150" height="34" alt="BluHour" style="width:150px;height:34px"></a></td></tr>\n' +
+      '<tr><td class="pad" align="center" style="padding:2px 36px 16px"><a href="' + SITE + '" style="text-decoration:none"><img src="' + ART + 'logo.png" width="116" height="26" alt="BluHour" style="width:116px;height:26px;margin:0 auto"></a></td></tr>\n' +
       '<tr><td class="gv gb" bgcolor="' + C.navy + '" style="background:' + C.navy + ';border:1px solid ' + C.line + ';border-radius:22px">\n' +
       '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">\n' +
       (hero ? '<tr><td>' + (btn ? '<a href="' + btn + '">' : '') + '<img class="hero" src="' + hero + '" width="598" alt="' + esc(d.heroAlt || '') + '" style="width:100%;max-width:598px;height:auto;border-radius:21px 21px 0 0">' + (btn ? '</a>' : '') + '</td></tr>\n' : '') +
       '<tr><td class="pad" style="padding:34px 36px 34px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">\n' + out.join('\n') + '\n</table></td></tr>\n' +
       '</table>\n</td></tr>\n' +
-      '<tr><td class="pad" align="center" style="padding:26px 36px 10px;font:400 13px/1.6 ' + FONT + ';color:' + C.muted + '">' + g(foot) + '</td></tr>\n' +
+      '<tr><td align="center" style="padding:30px 36px 0"><a href="' + SITE + '" style="text-decoration:none"><img src="' + ART + 'mark.png" width="26" height="' + MARK_H + '" alt="" style="width:26px;height:' + MARK_H + 'px;margin:0 auto"></a></td></tr>\n' +
+      '<tr><td align="center" style="padding:14px 36px 0"><div class="gg" style="width:36px;height:2px;border-radius:2px;background:' + C.gold + ';font-size:0;line-height:0;margin:0 auto">&nbsp;</div></td></tr>\n' +
+      '<tr><td class="pad" align="center" style="padding:16px 36px 14px;font:400 13px/1.6 ' + FONT + ';color:' + C.muted + '">' + g(foot) + '</td></tr>\n' +
       '</table>\n</td></tr></table>\n</body>\n</html>\n';
   }
 
