@@ -13,6 +13,8 @@
   .unit h1{font-size:clamp(26px,6vw,36px);margin:0 0 6px}
   .unit .serial{font-family:var(--mono);color:var(--muted);font-size:14px;letter-spacing:.04em;min-height:1.4em}
   .unit [hidden]{display:none!important}
+  .unit .idline{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px}
+  .unit .idline .link{margin:0;font-size:14px}
   .unit p{line-height:1.5}
   .unit .btn{display:flex;width:100%;text-align:center;white-space:normal;line-height:1.25;font-size:17px;padding:16px 18px;margin-top:12px}
   .unit .btn-plain{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.16);color:var(--text)}
@@ -74,6 +76,10 @@
   or the ways to open a panel that is already working. It keeps looking the whole time and opens the panel by itself.
 
   The phone has no internet while it is on the unit's own Wi-Fi, so u/sw.js keeps a copy of this page for a reload.
+  The app: /.well-known/apple-app-site-association lets the BluHour iPhone and iPad app open /u/?BH-0001 itself.
+  "#setup" on the end always stays in the browser and starts at the walk-through; the app uses it to set up a unit.
+  APP_LIVE below switches on the App Store button, for iPhone and iPad only. Leave it off until the app is in the store.
+
   Everything shown here is fixed text or set with textContent. Checked by tools/test_unit_page.mjs.
 -->
 <header class="nav">
@@ -81,9 +87,15 @@
 </header>
 <main class="unit">
   <h1 id="title">Finding your BluHour…</h1>
-  <div class="serial" id="serial"></div>
+  <div class="idline"><div class="serial" id="serial"></div><button type="button" class="link" id="copy" hidden></button></div>
 
   <div class="state" id="state" role="status"><b><i class="pulse" id="pulse"></i><span id="stateTitle">One moment</span></b><span id="stateText">Looking for the unit on this network.</span></div>
+
+  <div id="app" hidden>
+    <a class="btn btn-gold" id="appGet" href="https://apps.apple.com/app/id6852215483">Get the BluHour app</a>
+    <button type="button" class="btn btn-plain" id="appSkip">Continue in the browser</button>
+    <p class="small" style="margin-top:14px">Once the app is installed, scan this label again and your unit opens in it. Or copy the serial above and paste it under Add a BluHour.</p>
+  </div>
 
   <div id="waysTop" hidden></div>
 
@@ -152,13 +164,16 @@
 </main>
 <script>
 (function () {
+  var APP_LIVE = false;
   var SERVICE = 'https://bluhour-names.ben-4b5.workers.dev';
   var HOTSPOT = 'http://192.168.50.1:7080/';
   var LOOK_MS = 5000, SLOW_AFTER_MS = 2 * 60000, GIVE_UP_MS = 20 * 60000, LATE_MS = 2 * 60000, WIZARD_KEEP_MS = 2 * 3600000;
   var PANEL_RE = /^https:\/\/[a-z0-9]{6}\.panel\.bluhourdmx\.com:7000$/;
   var $ = function (id) { return document.getElementById(id); };
   var T = window.__UNIT_TEST || {};                    /* the page test shortens the waits */
-  if (T.service) SERVICE = T.service; if (T.lookMs) LOOK_MS = T.lookMs; if (T.lateMs) LATE_MS = T.lateMs; if (T.giveUpMs) GIVE_UP_MS = T.giveUpMs;
+  if (T.service) SERVICE = T.service; if (T.lookMs) LOOK_MS = T.lookMs; if (T.lateMs) LATE_MS = T.lateMs; if (T.giveUpMs) GIVE_UP_MS = T.giveUpMs; if (T.appLive) APP_LIVE = true;
+  var IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);   /* an iPad calls itself a Mac */
+  var toSetup = function () { return /^#setup$/i.test(location.hash); };
 
   var raw = '';
   try { raw = decodeURIComponent((location.search || '').replace(/^\?/, '').split('&')[0].replace(/^s=/i, '')).trim().toUpperCase(); } catch (e) {}
@@ -175,6 +190,13 @@
 
   var S = { looked: !!mem.mode, reg: null, offline: false, wasOffline: false, found: false, stopped: false, since: Date.now() };
   var known = function () { return S.reg || (mem.url ? { url: mem.url, ip: goodIp(mem.ip) } : null); };
+
+  /* "#setup": straight to the walk-through. The address the unit had before is noted at the first answer. */
+  var noteIp = false;
+  function startSetup() { if (!serial || !toSetup() || mem.mode === 'setup') return; mem.mode = 'setup'; mem.step = 1; mem.t = Date.now(); delete mem.cable; delete mem.t4; noteIp = true; save(); S.looked = true; }
+  startSetup();
+  /* the app is offered once, to an iPhone or iPad that has not opened this unit; the panel does not open over the offer */
+  function offering() { return APP_LIVE && IOS && !!serial && !toSetup() && !mem.mode && !mem.opened && !mem.noApp; }
 
   /* ---- ways in: built fresh each time, from checked addresses only */
   function way(box, cls, href, text, note) {
@@ -194,6 +216,8 @@
   function show() {
     var k = known(), mode = mem.mode || '', step = mem.step || 1;
     $('serial').textContent = serial ? 'Unit ' + serial : '';
+    $('copy').hidden = !serial; if (serial && !copied) $('copy').textContent = 'Copy serial ' + serial;
+    $('app').hidden = S.found || !offering();
     $('pulse').hidden = S.stopped || !serial;
     $('again').hidden = !S.stopped;
     if (!serial) {
@@ -205,6 +229,7 @@
       return;
     }
     if (S.found) { $('title').textContent = 'Found your BluHour'; $('stateTitle').textContent = 'Opening the lighting panel'; $('stateText').textContent = 'One moment.'; $('choose').hidden = $('setup').hidden = $('already').hidden = $('waysTop').hidden = true; return; }
+    if (offering()) { $('title').textContent = 'Your BluHour'; $('stateTitle').textContent = S.held ? 'Found it on this network' : 'Looking for it on this network'; $('stateText').textContent = 'Run it from the app, or carry on here in the browser.'; $('choose').hidden = $('waysTop').hidden = true; return; }
     if (!S.looked) return;                                   /* the first answer is still on its way */
 
     var title, st, text;
@@ -245,6 +270,20 @@
     }
   }
 
+  /* ---- the serial, for the app's Paste button */
+  var copied = null;
+  function copyText(t) {
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(t);
+    var i = document.createElement('input'); i.value = t; i.readOnly = true; document.body.appendChild(i); i.select(); i.setSelectionRange(0, t.length);
+    var good = false; try { good = document.execCommand('copy'); } catch (e) {} i.remove(); return good ? Promise.resolve() : Promise.reject(new Error('copy'));
+  }
+  $('copy').onclick = function () {
+    var say = function (t) { $('copy').textContent = t; clearTimeout(copied); copied = setTimeout(function () { copied = null; show(); }, 2500); };
+    copyText(serial).then(function () { say('Copied ' + serial); }, function () { say('Could not copy. The serial is ' + serial); });
+  };
+  $('appSkip').onclick = function () { mem.noApp = 1; save(); restart(); show(); };
+  window.addEventListener('hashchange', function () { startSetup(); restart(); show(); });
+
   /* ---- the walk-through */
   function go(step) { mem.mode = 'setup'; mem.step = step; mem.t = Date.now(); if (step === 4 && !mem.t4) mem.t4 = Date.now(); if (step < 4) delete mem.t4; if (step < 3) delete mem.opened3; save(); restart(); show(); var li = $('steps').children[step - 1]; if (li && li.scrollIntoView && step > 1) li.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
   $('pickSetup').onclick = $('toSetup').onclick = function () { mem.ip0 = S.reg ? S.reg.ip || '' : ''; delete mem.cable; go(1); };
@@ -256,7 +295,7 @@
   $('retry').onclick = function () { delete mem.cable; go(2); };
   $('hot').addEventListener('click', function () { mem.opened3 = Date.now(); save(); });
   Array.prototype.forEach.call($('steps').children, function (li, i) { li.firstChild.onclick = function () { if (serial && !(mem.cable && (i === 1 || i === 2))) go(i + 1); }; });
-  $('find').onsubmit = function (ev) { ev.preventDefault(); var v = /^(?:BH-?)?(\d{1,6})$/i.exec($('findSerial').value.trim()); if (v) location.href = location.pathname + '?BH-' + ('0000' + v[1]).slice(-Math.max(4, v[1].length)); else $('findSerial').focus(); };
+  $('find').onsubmit = function (ev) { ev.preventDefault(); var v = /^(?:BH-?)?(\d{1,6})$/i.exec($('findSerial').value.trim()); if (v) location.href = location.pathname + '?BH-' + ('0000' + v[1]).slice(-Math.max(4, v[1].length)) + (toSetup() ? '#setup' : ''); else $('findSerial').focus(); };
   $('again').onclick = function () { restart(); show(); };
 
   /* ---- looking: ask the name service where the unit is, then check this phone can reach it */
@@ -267,6 +306,7 @@
   function reach(k) {
     if (!k) return Promise.reject(new Error('no address'));
     return withTimeout(fetch(k.url + '/version', { mode: 'no-cors', cache: 'no-store' }), 5000).then(function () {
+      if (offering()) { S.held = true; return; }            /* found, but the person has not chosen the app or the browser yet */
       S.found = true; mem.url = k.url; mem.ip = k.ip || ''; mem.opened = Date.now(); delete mem.mode; delete mem.step; delete mem.cable; delete mem.t4; delete mem.ip0; save();
       show(); location.replace(k.url);
     });
@@ -278,6 +318,7 @@
     withTimeout(fetch(SERVICE + '/v1/go?s=' + encodeURIComponent(serial), { cache: 'no-store' }).then(function (r) { return r.json(); }), 8000).then(function (j) {
       S.offline = false;
       S.reg = j && j.ok && PANEL_RE.test(j.url) ? { url: j.url, ip: goodIp(j.ip) } : null;
+      if (noteIp) { noteIp = false; mem.ip0 = S.reg ? S.reg.ip || '' : ''; save(); }
       if (S.wasOffline && mem.mode === 'setup' && mem.step === 3 && mem.opened3) { mem.step = 4; mem.t4 = Date.now(); mem.t = Date.now(); save(); }   /* back online after the unit's page: on to the last step */
       S.wasOffline = false;
     }, function () {
