@@ -40,7 +40,9 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
     const press = async t => { await p.evaluate(t => { const e = [...document.querySelectorAll('button')].filter(b => b.offsetParent !== null).find(b => b.textContent.trim().startsWith(t)); if (e) e.click(); }, t); await sleep(1000); };
   /* Overrides is shown in use: one group held at white and the strobes locked off, then everything is released again */
   const ov = (g, what) => p.evaluate((g, what) => { const c = [...document.querySelectorAll('#main .ovcard')].find(e => e.textContent.trim().startsWith(g)); const bt = c && [...c.querySelectorAll('button')].find(b => b.textContent.trim().startsWith(what)); if (bt) bt.click(); return !!bt; }, g, what);
-  for (const s of ['design', 'sound', 'faders', 'overrides', 'oneone', 'lab']) { await sec(s); await sleep(1500);
+  /* v1.70: the Faders page is gone; group levels live on Home's Live view, which gets its own picture */
+  await sec('looks'); await tap('Live'); await sleep(1500); await shot('live'); await tap('Simple');
+  for (const s of ['design', 'sound', 'overrides', 'oneone', 'lab']) { await sec(s); await sleep(1500);
     if (s === 'overrides') { for (const [g, w] of [['Auras', 'White'], ['Strobes', 'Off'], ['Strobes', 'Lock']]) { if (!(await ov(g, w))) throw new Error('Overrides: no ' + w + ' on ' + g); await sleep(700); } }
     await shot(s);
     if (s === 'overrides') { await ov('Strobes', 'Unlock'); await sleep(500); await press('Release all'); await sleep(700);
