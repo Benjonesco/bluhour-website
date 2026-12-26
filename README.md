@@ -85,6 +85,12 @@ iPad: leave it off until the app is in the store.
 `node tools/test_unit_page.mjs [folder for pictures]` checks the page in Chrome at phone size against stand-ins
 for the name service and a unit (52 checks). It needs Playwright.
 
+## Visitor counts
+
+The eight public pages carry the Cloudflare Web Analytics snippet just before `</body>`; add it to any new public
+page. The figures are in the Cloudflare dashboard under Web Analytics. Keep it off `u/`, `404.html` (short venue
+addresses), `fleet/` and `mail/`: `privacy.html` promises that unit serials and venue addresses are not counted.
+
 ## Newsletter and email blasts
 
 Subscribers and sending live at Brevo. The site never talks to Brevo directly, because Brevo's form
