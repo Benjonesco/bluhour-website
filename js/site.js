@@ -157,7 +157,7 @@
   }
 
   /* ── Live demo: only fetch the panel when asked ── */
-  var DEMO_V = '176';   /* raise this with every new demo build, so browsers never pair a new remote with an old cached panel */
+  var DEMO_V = '180';   /* raise this with every new demo build, so browsers never pair a new remote with an old cached panel */
   var load = document.getElementById('demoLoad');
   if (load) {
     load.addEventListener('click', function () {
