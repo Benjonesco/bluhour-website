@@ -125,3 +125,35 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   .toast{bottom:calc(16px + env(safe-area-inset-bottom));width:max-content}
   .entry{padding:10px 12px}
 }
+/* iPad: finger-sized controls either way up, and 16px text boxes so tapping one does not zoom the page */
+.side{display:none}
+@media (min-width:641px) and (pointer:coarse){
+  .btn,.btn.small,.tabs button{min-height:44px}
+  .btn.small{padding:8px 14px;font-size:14px}
+  .tabs{flex-wrap:wrap;overflow:visible}
+  input[type=text],input[type=password],input[type=search],select,textarea{font-size:16px;min-height:44px}
+  .tiles{grid-template-columns:repeat(3,1fr)}
+  tr.unit td{padding:14px 8px}
+  th{white-space:normal;padding:8px;letter-spacing:.04em;vertical-align:bottom}
+  .pill{white-space:normal;line-height:1.3}.pill::before{flex:none}
+}
+/* iPad on its side: the units on the left, the open one on the right. The same words as WIDE in fleet.js. */
+@media (min-width:1000px) and (pointer:coarse){
+  .top{height:calc(65px + env(safe-area-inset-top));padding-left:calc(26px + env(safe-area-inset-left))}
+  main.split{max-width:none;display:grid;grid-template-columns:320px minmax(0,1fr);gap:0;padding-top:0;padding-bottom:0;padding-left:env(safe-area-inset-left);align-items:start}
+  .split .pane{display:flex;flex-direction:column;gap:16px;min-width:0;max-width:1040px;padding:20px 0 calc(48px + env(safe-area-inset-bottom)) 22px}
+  .split .side{--top:calc(65px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:4px;position:sticky;top:var(--top);height:calc(100dvh - var(--top));overflow-y:auto;overscroll-behavior:contain;
+    padding:14px 12px calc(20px + env(safe-area-inset-bottom));border-right:1px solid var(--line);background:var(--navy)}
+  .split .row:has(>#back){display:none}
+}
+.sideitem{font:inherit;text-align:left;color:var(--text);background:transparent;border:1px solid transparent;border-radius:12px;padding:12px 14px;min-height:52px;display:flex;flex-direction:column;gap:3px;cursor:pointer;flex:none}
+.sideitem.home{flex-direction:row;align-items:center;justify-content:space-between}
+.sideitem:active{background:rgba(63,125,255,.1)}
+.sideitem[aria-current]{background:rgba(63,125,255,.18);border-color:rgba(63,125,255,.5)}
+.sideitem .line{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.sideitem .mono{font-size:15px}.sideitem .venue{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sideitem .sub{white-space:nowrap}
+.state{display:flex;align-items:baseline;gap:8px;font-size:13.5px;line-height:1.35;color:#C3D1E6}
+.state::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.state.ok::before{background:var(--ok)}.state.warn::before{background:var(--warn)}.state.bad::before{background:var(--bad)}
+.state.bad{color:#FFB4B4}

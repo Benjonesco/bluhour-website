@@ -17,6 +17,9 @@
             ownerKey: null, releases: null, bio: null, bioPass: "", bioTried: false, bioAsked: false, push: "", pushTok: "", pushBusy: false, pushErr: "", relAt: 0, relErr: "", offered: {}, flight: {}, autoUntil: 0, text: {}, busy: {}, archived: {} };
   var TOPICS = { lights: "Lights not responding", color: "Wrong colors or levels", panel: "Screen slow or stuck", connect: "Cannot connect a phone or tablet", sound: "Sound reactive not working", other: "Something else" };
   var app = document.getElementById("app");
+  // An iPad on its side (or a 13-inch one either way): the units stay listed on the left and the open one is on the right.
+  // Keep the same words in fleet.css.
+  var WIDE = window.matchMedia("(min-width: 1000px) and (pointer: coarse)");
 
   // ---------------------------------------------------------------- small helpers
   function h(tag, attrs) {
@@ -36,7 +39,14 @@
     if (Array.isArray(c)) c.forEach(function (x) { add(e, x); });
     else e.appendChild(c.nodeType ? c : document.createTextNode(String(c)));
   }
-  function show() { var f = document.createDocumentFragment(); add(f, Array.prototype.slice.call(arguments)); app.replaceChildren(f); }
+  function show() {
+    var f = document.createDocumentFragment(), was = document.getElementById("side"), top = was ? was.scrollTop : 0, side = S.token && S.branch && WIDE.matches ? sideList() : null;
+    add(f, Array.prototype.slice.call(arguments));
+    app.classList.toggle("split", !!side);
+    if (!side) return app.replaceChildren(f);
+    app.replaceChildren(side, h("div", { class: "pane", id: "pane" }, f));
+    side.scrollTop = top;                      // the page redraws itself every few seconds: the list stays where it was
+  }
   function b64(bytes) { var s = ""; new Uint8Array(bytes).forEach(function (b) { s += String.fromCharCode(b); }); return btoa(s); }
   function unb64(s) { return Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/").replace(/\s/g, "")), function (c) { return c.charCodeAt(0); }); }
   function utf8(s) { return new TextEncoder().encode(s); }
@@ -112,6 +122,7 @@
     if (!p || typeof p.token !== "string" || !/^[0-9a-f]{64,200}$/i.test(p.token)) return null;
     return { token: p.token.toLowerCase(), device: String(p.device || "iPhone").replace(/[^\w .'()-]/g, "").slice(0, 40) || "iPhone" };
   }
+  function dev() { return /iPad/.test(((window.bluhourApp || {}).push || {}).device || navigator.userAgent) ? "iPad" : "phone"; }
   function pushDevices(text) {
     var d = []; try { d = JSON.parse(text || "{}").devices; } catch (e) { d = []; }
     return (Array.isArray(d) ? d : []).filter(function (x) { return x && typeof x.token === "string" && /^[0-9a-f]{64,200}$/.test(x.token); });
@@ -146,7 +157,7 @@
     S.pushBusy = true;
     pushWrite(function (d) { return d.filter(function (x) { return x.token !== p.token; }); }, "Alerts: remove " + p.device).then(function () {
       try { localStorage.setItem(PUSHOFF, p.token); } catch (e) { /* comes back on at the next unlock */ }
-      S.push = "off"; toast("Alerts are off for this phone.");
+      S.push = "off"; toast("Alerts are off for this " + dev() + ".");
     }, oops).then(function () { S.pushBusy = false; render(); });
   }
   function pushCard() {
@@ -154,11 +165,11 @@
     if (!p || !S.push) return null;
     var line = { on: "on", off: "off", saving: "turning on…", error: "could not be turned on" }[S.push];
     return h("section", { class: "card", id: "pushcard" }, h("h2", null, "Alerts"),
-      h("div", { class: "row" }, h("span", { id: "pushline" }, "Alerts on this phone: ", h("b", null, line)), h("span", { class: "grow" }),
+      h("div", { class: "row" }, h("span", { id: "pushline" }, "Alerts on this " + dev() + ": ", h("b", null, line)), h("span", { class: "grow" }),
         S.push === "on" ? h("button", { class: "btn small quiet", id: "pushremove", disabled: S.pushBusy, on: { click: pushRemove } }, "Remove") :
         S.push === "saving" ? null : h("button", { class: "btn small", id: "pushon", disabled: S.pushBusy, on: { click: function () { pushSync(true); render(); } } }, S.push === "error" ? "Try again" : "Turn on")),
       h("p", { class: "sub" }, S.push === "error" ? "GitHub said: " + S.pushErr + ". The token needs Contents: Read and write on the reports repository."
-        : "This phone (" + p.device + ") is told when a unit goes down, loses its DMX link, fails an update or goes silent. Its address for alerts is kept in your private reports repository."));
+        : "This " + dev() + (p.device === dev() ? "" : " (" + p.device + ")") + " is told when a unit goes down, loses its DMX link, fails an update or goes silent. Every phone and iPad with alerts on is told. Its address for alerts is kept in your private reports repository."));
   }
   window.addEventListener("bluhourapp-push", function () { pushSync(); });
 
@@ -366,8 +377,8 @@
   function bioWhy(why) {                       // the app's reason when Face ID cannot be used, in words
     var n = bioName();
     return { denied: n + " is turned off for BluHour Fleet. Turn it on in Settings, BluHour Fleet, " + n + ".",
-      notEnrolled: n + " is not set up on this phone. Set it up in Settings, then unlock here by typing once.",
-      lockedOut: n + " is locked after too many tries. Unlock the phone with its passcode, then try again." }[why] || "";
+      notEnrolled: n + " is not set up on this " + dev() + ". Set it up in Settings, then unlock here by typing once.",
+      lockedOut: n + " is locked after too many tries. Unlock the " + dev() + " with its passcode, then try again." }[why] || "";
   }
   function bioState(r) { return { saved: !!r.saved, biometry: r.biometry || "none", why: typeof r.why === "string" ? r.why : "" }; }
   function bioSave() {                         // only ever called from a tap
@@ -381,7 +392,7 @@
   function bioOffer() {                        // straight after a typed unlock, over whatever the page shows; the card is the second chance
     var n = bioName();
     if (!document.getElementById("modal").hidden) return;      // another question is up: the card on the units screen still offers it
-    confirmBox("Use " + n + " next time?", "Open this page with " + n + " in place of typing the passphrase. The passphrase is then kept in this phone's keychain, on this phone only, and released only after " + n + ". Typing it always still works.",
+    confirmBox("Use " + n + " next time?", "Open this page with " + n + " in place of typing the passphrase. The passphrase is then kept in this " + dev() + "'s keychain, on this " + dev() + " only, and released only after " + n + ". Typing it always still works.",
       "Use " + n, bioSave, "Not now");
   }
   function bioCard() {
@@ -392,11 +403,11 @@
     if (!S.bio || !S.bio.biometry || S.bio.biometry === "none") return null;
     var n = bioName();
     if (S.bioPass && !S.bio.saved) return h("section", { class: "card", id: "biocard" }, h("h2", null, n),
-      h("p", { class: "sub" }, "Open this page with " + n + " in place of typing the passphrase. The passphrase is then kept in this phone's keychain, on this phone only, and released only after " + n + ". Typing it always still works."),
+      h("p", { class: "sub" }, "Open this page with " + n + " in place of typing the passphrase. The passphrase is then kept in this " + dev() + "'s keychain, on this " + dev() + " only, and released only after " + n + ". Typing it always still works."),
       h("div", { class: "row" }, h("button", { class: "btn gold", id: "biosave", on: { click: bioSave } }, "Use " + n + " next time"), h("button", { class: "btn quiet", id: "biolater", on: { click: function () { S.bioPass = ""; render(); } } }, "Not now")));
     if (S.bio.saved) return h("section", { class: "card", id: "biocard" }, h("h2", null, n),
-      h("div", { class: "row" }, h("span", null, n + " unlocks this page on this phone."), h("span", { class: "grow" }),
-        h("button", { class: "btn small quiet", id: "biostop", on: { click: function () { bioForget().then(function () { toast("The passphrase has been removed from this phone's keychain."); render(); }); } } }, "Stop using " + n)));
+      h("div", { class: "row" }, h("span", null, n + " unlocks this page on this " + dev() + "."), h("span", { class: "grow" }),
+        h("button", { class: "btn small quiet", id: "biostop", on: { click: function () { bioForget().then(function () { toast("The passphrase has been removed from this " + dev() + "'s keychain."); render(); }); } } }, "Stop using " + n)));
     return null;
   }
   function lock() {
@@ -422,6 +433,10 @@
     return true;
   }
   function setupLink() { return location.origin + location.pathname + "#setup=" + b64(utf8(setupText())).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+  function takePasted(t) {                    // the whole link, or only what follows #setup=
+    var m = /(?:#setup=|^)([A-Za-z0-9_-]{40,})\s*$/.exec(String(t || "").trim());
+    try { return !!m && takeSetup(new TextDecoder().decode(unb64(m[1]))); } catch (e) { return false; }
+  }
   function takeLink() {                        // a setup link: the part after # never leaves the browser
     var m = /^#setup=([A-Za-z0-9_-]+)$/.exec(location.hash);
     if (!m) return "";
@@ -510,6 +525,12 @@
       h("label", null, "Passphrase", pass, h("span", { class: "hint" }, "Use the same passphrase on every device: it also makes the key that signs commands to your units. It is never stored or sent.")),
       h("label", null, "Passphrase again", pass2), err,
       h("div", { class: "row" }, go),
+      h("label", null, "Or paste a setup link copied from another device", h("input", { type: "text", id: "setuppaste", autocomplete: "off", spellcheck: "false", placeholder: "https://bluhourdmx.com/fleet/#setup=…", on: { input: function (ev) {
+        var t = ev.target.value;
+        if (t.length < 40) return;
+        if (takePasted(t)) loginView("Setup loaded from the link. Type your passphrase to open the page.");
+        else err.textContent = "That is not a whole setup link. Copy it again from the other device.";
+      } } }), h("span", { class: "hint" }, "On the other device: open this page, find Setup file at the bottom, Copy setup link.")),
       h("label", null, "Or use a setup file saved from another browser", h("input", { type: "file", id: "setupfile", accept: ".json,application/json", on: { change: function (ev) {
         var f = ev.target.files[0];
         if (!f) return;
@@ -599,7 +620,7 @@
         h("div", { class: "tile" }, h("b", null, counts.bad), h("span", null, "need a look")),
         h("div", { class: "tile" + (openN ? " hot" : "") }, h("b", { id: "opencount" }, openN), h("span", null, "open problem reports")),
         h("div", { class: "tile" }, h("b", null, latest || "-"), h("span", null, "latest build seen"))),
-      S.boards.length ? h("section", { class: "card scroll" }, h("table", null,
+      S.boards.length ? WIDE.matches ? null : h("section", { class: "card scroll" }, h("table", null,
         h("thead", null, h("tr", null, ["Serial", "Venue", "Build", "State", "Last report", "Notes and reports", "Remote control"].map(function (t) { return h("th", null, t); }))),
         h("tbody", null, rows)))
         : h("section", { class: "card" }, h("p", null, "No unit has reported yet. A unit appears here after its first report: on the unit, run ", h("span", { class: "mono" }, "sudo bluhour-remote report"), ".")),
@@ -621,7 +642,21 @@
             (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () { toast("Setup link copied. Open it on the other device."); }, function () { toast("Copy the link from the box."); });
           } } }, "Copy setup link")),
         h("input", { type: "text", id: "setuplink", readonly: true, hidden: true, "aria-label": "Setup link" }),
-        h("p", { class: "sub" }, "For a phone: send yourself the link (AirDrop, Notes, a message to yourself) and open it there, or save the file to iCloud Drive and choose it on the phone's setup screen.")) : null);
+        h("p", { class: "sub" }, "For the BluHour Fleet app on another phone or iPad: copy the link here and paste it on that device's setup screen. In a browser, open the link itself. Or save the file to iCloud Drive and choose it there.")) : null);
+  }
+  function sideList() {                        // every unit, always in reach, beside whatever is open
+    var latest = latestBuild(), home = S.view !== "unit";
+    return h("nav", { class: "side", id: "side", "aria-label": "Units" },
+      h("button", { class: "sideitem home", id: "sidehome", "aria-current": home ? "page" : null, on: { click: function () { S.view = "fleet"; window.scrollTo(0, 0); render(); schedule(); } } },
+        h("b", null, "All units"), h("span", { class: "sub" }, S.boards.length + (S.boards.length === 1 ? " unit" : " units"))),
+      S.boards.map(function (b) {
+        var s = stateOf(b.st, latest), a = b.st.app || {}, open = openReports(b).length, build = a.build || (b.st.update || {}).on_disk;
+        return h("button", { class: "sideitem", "data-unit": b.name, "aria-current": !home && S.unit === b.name ? "page" : null, on: { click: function () { openUnit(b.name); } } },
+          h("span", { class: "line" }, h("b", { class: "mono" }, b.name), h("span", { class: "sub" }, ago(when(b.st.time)))),
+          h("span", { class: "line" }, h("span", { class: "venue" }, b.st.venue || "No venue"), h("span", { class: "sub" }, build ? "Build " + build : "")),
+          h("span", { class: "state " + s[0] }, s[1]),
+          open ? h("span", { class: "state bad" }, open + (open === 1 ? " open problem report" : " open problem reports")) : null);
+      }));
   }
   function keyBox(id) {                        // the whole ADMIN_KEY line, with a button that copies it
     var line = "ADMIN_KEY=" + S.pub, pre = h("pre", { id: id || null }, line);
@@ -977,6 +1012,7 @@
       refresh();
     }, ms || (fast ? 10000 : 60000));
   }
+  WIDE.addEventListener("change", function () { if (!typing()) render(); });      // turned on its side; while typing, the next refresh does it
   ["pointerdown", "keydown"].forEach(function (ev) { document.addEventListener(ev, function () { S.lastTouch = Date.now(); }, true); });
   document.getElementById("lock").addEventListener("click", lock);
 
