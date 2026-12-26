@@ -77,8 +77,13 @@ phone can reach the unit it opens the lighting panel. If not, it asks whether th
 running, and walks through joining it to the venue's Wi-Fi or lists the ways into a running panel. `u/sw.js`
 keeps a copy of the page on the phone, because a phone on the unit's own Wi-Fi has no internet.
 
+`.well-known/apple-app-site-association` lets the BluHour iPhone and iPad app open the label's address itself
+(`.nojekyll` is what makes GitHub Pages publish that folder). An address ending in `#setup` always stays in the
+browser and starts at the walk-through. `APP_LIVE` in the page switches on the App Store button for iPhone and
+iPad: leave it off until the app is in the store.
+
 `node tools/test_unit_page.mjs [folder for pictures]` checks the page in Chrome at phone size against stand-ins
-for the name service and a unit (40 checks). It needs Playwright.
+for the name service and a unit (52 checks). It needs Playwright.
 
 ## Newsletter and email blasts
 

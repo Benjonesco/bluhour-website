@@ -43,8 +43,8 @@ const HOST = 'abc234.panel.bluhourdmx.com', PANEL = `https://${HOST}:7000`;
 const browser = await chromium.launch();
 const errs = [];
 async function phone(opts = {}) {
-  const cx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: SHOTS ? 2 : 1, isMobile: true, hasTouch: true, ignoreHTTPSErrors: true });
-  await cx.addInitScript((t) => { window.__UNIT_TEST = t; }, { service: `http://127.0.0.1:${SVC}`, lookMs: 400, lateMs: 1500, giveUpMs: opts.giveUpMs || 600000, noWorker: !opts.worker });
+  const cx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: SHOTS ? 2 : 1, isMobile: true, hasTouch: true, ignoreHTTPSErrors: true, ...(opts.ua ? { userAgent: opts.ua } : {}), permissions: ['clipboard-read', 'clipboard-write'] });
+  await cx.addInitScript((t) => { window.__UNIT_TEST = t; }, { service: `http://127.0.0.1:${SVC}`, lookMs: 400, lateMs: 1500, giveUpMs: opts.giveUpMs || 600000, noWorker: !opts.worker, appLive: !!opts.appLive });
   await cx.route(PANEL + '/**', (r) => panelOn ? r.fulfill({ status: 200, contentType: 'text/html', body: r.request().url().endsWith('/version') ? '{"name":"BluHour"}' : '<title>BluHour panel</title>panel here' }) : r.abort('connectionrefused'));
   const pg = await cx.newPage(); pg.on('pageerror', (e) => errs.push(String(e)));
   return { cx, pg };
@@ -148,6 +148,34 @@ try {
   check('with no network at all, a reload still shows the page at the same step', loaded === true && await stepNow(pg) === 3, loaded);
   check('...with its styles', await pg.evaluate(() => getComputedStyle(document.querySelector('.steps li.now')).borderRadius) === '16px'); await shot(pg, '15-reloaded-with-no-network');
   await cx.setOffline(false); await cx.close();
+
+  // ---- 10. the label and the app: copy the serial, #setup, and the App Store button
+  await panelDown(); const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+  const aasa = JSON.parse(fs.readFileSync(path.join(ROOT, '.well-known/apple-app-site-association'), 'utf8')).applinks.details[0];
+  check('the app link file: setup is left to the browser first, then the label opens the app', aasa.components[0].exclude === true && aasa.components[0]['#'] === 'setup' && aasa.components[1]['?'] === 'BH-????' && fs.existsSync(path.join(ROOT, '.nojekyll')));
+  ({ cx, pg } = await phone({ ua: IPHONE }));
+  await pg.goto(U + '?BH-0600'); await pg.waitForSelector('#choose:not([hidden])');
+  check('as published, an iPhone is not offered the app', !(await vis(pg, '#app')));
+  await pg.click('#copy'); await pg.waitForFunction(() => /^Copied/.test(document.querySelector('#copy').textContent));
+  check('copy puts just the serial on the clipboard', await pg.evaluate(() => navigator.clipboard.readText()) === 'BH-0600');
+  await pg.goto(U + '?BH-0601#setup');
+  check('#setup goes straight to step 1, without the question', await stepNow(pg) === 1 && !(await vis(pg, '#choose')) && !(await vis(pg, '#app'))); await shot(pg, '16-straight-to-setup');
+  await pg.click('#byWifi'); await pg.reload(); check('#setup keeps its place on a reload', await stepNow(pg) === 2);
+  await pg.goto(U + '#setup'); await pg.fill('#findSerial', '602'); await pg.click('#find button'); await pg.waitForURL(/\?BH-0602#setup$/); check('typing a serial keeps #setup', true);
+  await cx.close();
+  units['BH-0603'] = { url: PANEL, ip: '10.0.0.6' };
+  ({ cx, pg } = await phone({ ua: IPHONE, appLive: true }));
+  await pg.goto(U + '?BH-0603'); await pg.waitForSelector('#app:not([hidden])');
+  check('once the app is live, an iPhone is offered it first, with the browser as the other way', /id6852215483$/.test(await pg.getAttribute('#appGet', 'href')) && await vis(pg, '#appSkip') && !(await vis(pg, '#choose')) && await fits(pg)); await shot(pg, '17-app-offer');
+  await panelUp(); await pg.waitForFunction(() => /Found it/.test(document.querySelector('#stateTitle').textContent));
+  check('the panel does not open over the offer', pg.url().startsWith(U));
+  await pg.click('#appSkip'); await pg.waitForURL(PANEL + '/', { timeout: 15000 }); check('"Continue in the browser" opens the panel', true);
+  await pg.goto(U + '?BH-0603'); await pg.waitForURL(PANEL + '/', { timeout: 15000 }); check('and the next scan goes straight in, with no offer', true);
+  await panelDown(); await pg.goto(U + '?BH-0604#setup'); check('with the app live, #setup still skips the offer', await stepNow(pg) === 1 && !(await vis(pg, '#app')));
+  await cx.close();
+  ({ cx, pg } = await phone({ appLive: true, ua: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36' }));
+  await pg.goto(U + '?BH-0605'); await pg.waitForSelector('#choose:not([hidden])'); check('an Android phone is never offered it', !(await vis(pg, '#app')));
+  await cx.close();
 
   check('no script errors', !errs.length, errs.join(' | '));
 } finally {
