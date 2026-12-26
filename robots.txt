@@ -1,0 +1,5 @@
+# Pages that should stay out of search carry their own noindex tag, which a crawler has to be able to read.
+User-agent: *
+Allow: /
+
+Sitemap: https://bluhourdmx.com/sitemap.xml
