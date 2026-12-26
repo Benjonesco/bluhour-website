@@ -255,3 +255,10 @@
     });
   });
 })();
+
+/* the 3D room in the home page highlights plays only while it is on screen */
+(function () {
+  var v = document.querySelector('.pic-room video');
+  if (!v || !('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { var p = v.play(); if (p) p.catch(function () {}); } else v.pause(); }); }, { threshold: .2 }).observe(v);
+})();

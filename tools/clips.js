@@ -60,5 +60,11 @@ const CLIPS = {
       '-vf', `fps=${C.fps || 15},scale=960:600:flags=lanczos`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '29', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', path.join(out, `clip-${name}.mp4`)]);
     console.log(name, frames.length, 'frames,', Math.round(fs.statSync(path.join(out, `clip-${name}.mp4`)).size / 1024), 'KB');
   }
+  /* the picture part of the 3D clip, for the highlights near the end of the home page */
+  if (want.includes('stage')) {
+    const crop = 'crop=540:304:150:182';
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', path.join(out, 'clip-stage.mp4'), '-vf', crop, '-c:v', 'libx264', '-preset', 'slow', '-crf', '28', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', path.join(out, 'clip-room.mp4')]);
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', path.join(out, 'clip-stage.mp4'), '-vf', crop, '-frames:v', '1', path.join(out, 'clip-room.webp')]);
+  }
   await b.close(); srv.close();
 })();
