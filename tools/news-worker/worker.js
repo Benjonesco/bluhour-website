@@ -162,7 +162,9 @@ async function admin(request, env, path) {
       replyTo: env.SENDER_EMAIL,
       htmlContent: html,
       recipients: { listIds: ids },
-      mirrorActive: true,
+      // Off: Brevo's own "If you are not able to see this mail, click here" strip above the email. The email's footer
+      // has its own View in browser link ({{ mirror }}), which Brevo fills in at sending either way.
+      mirrorActive: false,
     };
     if (b.id) return pass(await brevo(env, "PUT", "/emailCampaigns/" + Number(b.id), campaign), { id: Number(b.id) });
     const r = await brevo(env, "POST", "/emailCampaigns", campaign);

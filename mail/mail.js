@@ -119,6 +119,7 @@
     }, function (e) { if (!quiet) say(e.message, 'bad'); });
   }
   $('unlock').addEventListener('click', function () { key = $('key').value.trim(); unlock(false); });
+  $('keyForm').addEventListener('submit', function (e) { e.preventDefault(); });
   $('key').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('unlock').click(); });
   $('lock').addEventListener('click', function () { key = ''; store('bh-mail-key', null); $('key').value = ''; $('open').hidden = true; $('locked').hidden = false; say('Locked. The password is forgotten on this device.'); });
 

@@ -59,3 +59,6 @@ legend{padding:0 6px;font-weight:700;font-size:13.5px;color:var(--text)}
 .note{padding:18px}
 @media (max-width:900px){body{display:block}.work{display:block}.form{border-right:0;border-bottom:1px solid var(--line)}.pane{overflow:visible}.stage{height:640px}.heroes{grid-template-columns:repeat(3,1fr)}}
 .remind{margin:10px 0 0;padding:10px 12px;border:1px solid #F5A623;border-radius:10px;color:#F5D9A0;font-size:14px;line-height:1.45}
+
+/* the fixed name beside the mail password, for password managers only */
+.sr-u{position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none}
