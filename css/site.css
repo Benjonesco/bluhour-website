@@ -243,6 +243,9 @@ section{scroll-margin-top:70px}
 .foot-links{margin-left:auto;display:flex;flex-wrap:wrap;gap:18px}
 .foot-links a{text-decoration:none}
 .foot-links a:hover{color:var(--text)}
+.foot-social{display:flex;flex-wrap:wrap;gap:18px}
+.foot-social a{display:inline-flex;align-items:center;gap:8px;text-decoration:none}
+.foot-social a:hover{color:var(--text)}
 @media (max-width:700px){.foot-links{margin-left:0}}
 
 @media (prefers-reduced-motion:reduce){
