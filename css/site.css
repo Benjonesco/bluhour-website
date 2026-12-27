@@ -435,3 +435,4 @@ main>.news:first-child{border-top:0}
 /* the header stays in view on wide screens only: on a phone it would cover too much of the page */
 .guide-body>section{scroll-margin-top:104px}
 @media (max-width:820px){.nav{position:relative}.guide-body>section,section{scroll-margin-top:20px}}
+.guide-body .fine{font-size:13.5px;color:var(--muted)}
