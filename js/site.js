@@ -157,7 +157,7 @@
   }
 
   /* ── Live demo: only fetch the panel when asked ── */
-  var DEMO_V = '180c';   /* raise this with every new demo build, so browsers never pair a new remote with an old cached panel */
+  var DEMO_V = '183';   /* raise this with every new demo build, so browsers never pair a new remote with an old cached panel */
   var load = document.getElementById('demoLoad');
   if (load) {
     load.addEventListener('click', function () {
@@ -181,7 +181,7 @@
         row.hidden = false;
         mic.addEventListener('click', function () {
           mic.disabled = true;
-          f.contentWindow.__demoMic().then(function (on) {
+          f.contentWindow.__demoMic(mic.getAttribute('aria-pressed') !== 'true').then(function (on) {
             mic.disabled = false;
             mic.setAttribute('aria-pressed', on ? 'true' : 'false');
             mic.textContent = on ? 'Stop listening' : 'Let it hear your music';
