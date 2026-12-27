@@ -8,14 +8,16 @@ const top = !process.argv.includes('--keep-names');   // the phone remote keeps 
   let html = fs.readFileSync(file, 'utf8');
   const re = /<script>([\s\S]*?)<\/script>/g;
   const blocks = [...html.matchAll(re)];
-  if (blocks.length !== 1) throw new Error('expected one inline script, found ' + blocks.length);
-  const out = await minify(blocks[0][1], {
+  if (!blocks.length) throw new Error('found no inline script');
+  const code = blocks.map(b => b[1]).join('\n;\n');   // the scripts share names, so they are renamed together, as one script in the place of the last
+  const out = await minify(code, {
     compress: { passes: 2 }, mangle: { toplevel: top }, toplevel: top,
     format: { comments: false, preamble: '/* (c) Ben Jones Co. All rights reserved. Not licensed for copying, reuse or redistribution. */' },
   });
-  html = html.replace(blocks[0][0], () => '<script>' + out.code.replace(/<\/script/g, '<\\/script') + '</script>');
+  blocks.slice(0, -1).forEach(b => { html = html.replace(b[0], () => ''); });
+  html = html.replace(blocks[blocks.length - 1][0], () => '<script>' + out.code.replace(/<\/script/g, '<\\/script') + '</script>');
   html = html.replace(/<!--[\s\S]*?-->/g, '');
   html = html.replace(/(<style[^>]*>)([\s\S]*?)(<\/style>)/g, (m, a, css, z) => a + css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s*\n\s*/g, '') + z);
   fs.writeFileSync(file, html);
-  console.log('minified script', blocks[0][1].length, '->', out.code.length);
+  console.log('minified script', code.length, '->', out.code.length);
 })();

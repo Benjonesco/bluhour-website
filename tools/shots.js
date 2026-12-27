@@ -33,7 +33,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
   const crop = n => sharp(`room-${n}.webp`, { x: 190, y: 268, width: 1018, height: 380 });   // the 3D picture alone, for the feature cards
   const shot = n => p.screenshot({ path: path.join(out, `screen-${n}.webp`), type: 'webp', quality: 86 });
   await tap('Peak Hour'); await tap('Figure 8'); await tap('Simple'); await sleep(4000); await shot('home');
-  await sharp('theory-color.webp', { x: 429, y: 138, width: 418, height: 168 }); await sharp('theory-sound.webp', { x: 853, y: 237, width: 413, height: 240 });   // the two panel close-ups on the What it does page
+  await sharp('theory-color.webp', { x: 429, y: 138, width: 418, height: 178 }); await sharp('theory-sound.webp', { x: 853, y: 230, width: 413, height: 268 });   // the two panel close-ups on the What it does page
   await sec('stage'); await tap('Main room'); await tap('Show crowd'); await sleep(9000); await shot('stage-inside'); await crop('inside');
   await look('Afterglow'); await sec('stage'); await tap('Sky lounge'); await sleep(7000); await shot('stage-tent'); await crop('tent');
   await look('Peak Hour');
@@ -59,6 +59,10 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
   const pick = async q => { const ok = await p.evaluate(q => { const e = [...document.querySelectorAll(q)].find(b => b.offsetParent !== null); if (e) e.click(); return !!e; }, q); if (!ok) console.log('could not find ' + q + ' (the panel layout may have changed)'); await sleep(900); };
   await p.evaluate(() => { const e = [...document.querySelectorAll('.recipes .tile')].find(b => b.textContent.trim().startsWith('Ocean wave')); if (e) e.click(); }); await sleep(1200); await pick('[data-lab=addlayer]'); /* v1.60: with a second layer */ await sleep(3000); await part('lab-effects');
   await pick('[data-lab=back]'); await pick('.dlgchoice:nth-child(2)');
+  /* v1.83: the Movement page of an effect that moves the heads */
+  await p.evaluate(() => { const e = [...document.querySelectorAll('.recipes .tile')].find(b => b.textContent.trim().startsWith('Opening fan')); if (e) e.click(); }); await sleep(1200); await pick('[data-lab=move]'); await sleep(2500); await part('lab-move');
+  await pick('[data-lab=back]'); await pick('.dlgchoice:nth-child(2)');
+  if (await p.evaluate(() => [...document.querySelectorAll('.dlgchoice')].some(e => e.offsetParent !== null))) throw new Error('Lab: a question is still open over the panel');
   await tap('Sequences'); await sleep(800); await part('lab-sequences'); await tap('Schedule'); await sleep(1200); await part('lab-schedule');
   /* v1.67: a cue list running, with the Go bar over Home; it is stopped again afterwards */
   await tap('Sequences'); await sleep(600); await press('Headline set'); await press('Start at cue 1'); await sleep(1200); await press('GO'); await sleep(2500); await sec('looks'); await sleep(2500);
@@ -79,5 +83,5 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
   await press('+ Add a light'); await p.type('#setup input[placeholder^="Search brand"]', 'sharpy'); await sleep(900);
   await p.evaluate(() => document.querySelectorAll('#setup button.fx')[1].click()); await sleep(1500); await step(1);
   await press('Next:'); await step(2); await press('Next:'); await step(3); await press('Next:'); await step(4);
-  await b.close(); srv.close(); console.log('wrote 19 images to', out);
+  await b.close(); srv.close(); console.log('wrote the images to', out);
 })();

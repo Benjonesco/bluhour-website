@@ -28,9 +28,9 @@ if (window.top === window.self) { try {
   document.head.appendChild(st);
   const a = document.createElement('a'); a.className = 'exitdemo'; a.href = '../live-demo.html'; a.textContent = '\u2190 Exit live demo'; document.body.appendChild(a);
 } catch (e) {} }
-window.__demoMic = async function(){
-  if (micClient.active) { micClient.stop(); if (live.sound) $('#soundBtn').click(); renderMain(); return false; }
-  const ok = await micClient.start(); if (ok === false || !micClient.active) return false;
+window.__demoMic = async function(want){   /* since 1.83 Sound reactive may have started the microphone by itself, so the page says which way it wants it */
+  if (micClient.active && !want) { micClient.stop(); if (live.sound) $('#soundBtn').click(); renderMain(); return false; }
+  if (!micClient.active) { const ok = await micClient.start(); if (ok === false || !micClient.active) return false; }
   if (!live.sound) $('#soundBtn').click(); renderMain(); return true;
 };
 """
