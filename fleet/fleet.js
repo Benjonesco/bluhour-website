@@ -890,7 +890,7 @@
         ["Programs", (st.containers || []).map(function (c) { return c.name + ": " + c.status; }).join("; ")], ["Board's clock", st.time]])),
       h("section", { class: "card" }, h("h2", null, "Network"), dl([
         ["Addresses", (st.addresses || []).map(function (x) { return x["if"] + " " + x.addr; }).join(", ")], ["Host name", st.host],
-        ["Remote login", ip ? h("span", null, h("span", { class: "mono" }, ip), " ", h("a", { href: scheme + "://" + ip + ":7000", target: "_blank", rel: "noopener noreferrer" }, "open the panel"), h("div", { class: "sub mono" }, "ssh arduino@" + ip)) : "Tailscale is not set up on this unit"]]),
+        ["Remote login", ip ? h("span", null, h("span", { class: "mono" }, ip), " ", h("a", { href: scheme + "://" + ip + ":7000", target: "_blank", rel: "noopener noreferrer" }, "open the panel")) : "Tailscale is not set up on this unit"]]),
         h("p", { class: "sub" }, "The panel link and SSH work from a device signed in to your Tailscale.")),
       h("section", { class: "card" }, h("h2", null, "Hardware"), dl([
         ["Serial", st.serial || b.name], ["Model", hw.model], ["Processor serial", hw.processor_serial], ["System id", hw.system_id],

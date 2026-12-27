@@ -81,5 +81,8 @@ m = re.findall(r" For Govee, check [^']*?\.(?= |')", src)
 if len(m) != 1: sys.exit("could not find the Govee search hint")
 src = src.replace(m[0], "")
 src = patch(src, "No WiZ bulbs or Govee lights answered.", "No smart bulbs answered.")
+# One hint in Settings is reworded for the public demo
+src, n = re.subn(r"for a small computer such as the \w\\'s own display\.", "for a screen on a small or older computer.", src)
+if n > 1: sys.exit("the small computer hint appears more than once")
 out.write_text(src, encoding="utf-8")
 print("wrote", out, len(src), "bytes")
