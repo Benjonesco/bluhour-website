@@ -181,12 +181,13 @@
       var names = {};
       S.tree.forEach(function (x) { var m = /^boards\/([^/]+)\//.exec(x.path); if (m) names[m[1]] = 1; });
       return Promise.all(Object.keys(names).sort().map(function (n) {
-        return Promise.all([blob("boards/" + n + "/status.json"), blob("boards/" + n + "/notes.json"), blob("boards/" + n + "/commands.json")]).then(function (r) {
+        return Promise.all([blob("boards/" + n + "/status.json"), blob("boards/" + n + "/notes.json"), blob("boards/" + n + "/commands.json"), blob("boards/" + n + "/factory-pin.json")]).then(function (r) {
           var st = {}; try { st = JSON.parse(r[0] || "{}"); } catch (e) { /* a half-written file: treated as no report */ }
           var live = S.live[n];               // read straight from the unit's file a moment ago: the list can lag behind it
           if (live && (when(live.time) || 0) > (when(st.time) || 0)) st = live; else delete S.live[n];
           var cmds = []; try { cmds = (JSON.parse(r[2] || "{}").commands || []).filter(function (c) { return c && c.id && c.cmd; }); } catch (e) { cmds = []; }
-          return { name: n, st: st, notes: notesDoc(r[1]), cmds: cmds };
+          var pin = null; try { pin = JSON.parse(r[3] || "null"); } catch (e) { /* half-written: as if there were none */ }
+          return { name: n, st: st, notes: notesDoc(r[1]), cmds: cmds, pin: pin && pin.v === 1 ? pin : null };      // the sealed sticker PIN; v 0: the unit has none any more
         });
       }));
     }).then(function (boards) { S.boards = boards; });
@@ -799,7 +800,7 @@
     var stale = last && !last.ok && last.cmd === "install" && (st.update || {}).restart_needed;      // the build is in place: nothing failed that matters
     if (last && !stale && (S.busy[b.name] || []).some(function (c) { return c.id === last.id; })) {
       var inUse = !last.ok && last.cmd === "factory-reset" && /^in use: /.test(last.msg || "");
-      head.push(h("div", { class: "banner " + (last.ok ? "info" : "bad"), id: "lastresult" }, inUse ? "Not reset. The unit is " + last.msg + " " : (last.ok ? "Done: " : "Did not work: ") + last.cmd + ". " + last.msg,
+      head.push(h("div", { class: "banner " + (last.ok ? "info" : "bad"), id: "lastresult" }, inUse ? "Not reset. " + last.msg.replace(/^in use: /, "") + " " : (last.ok ? "Done: " : "Did not work: ") + last.cmd + ". " + last.msg,
         inUse ? h("button", { class: "btn small danger", id: "resetanyway", disabled: resetting(b), on: { click: function () { factoryReset(b, "anyway"); } } }, "Reset anyway") : null));
     }
 
@@ -942,14 +943,12 @@
   // opens it and it can be read while the unit is offline. It is opened on a tap and shown for half a minute. The PIN is
   // never stored, copied, logged or put in an address.
   function pinHide() { clearTimeout(S.pinTimer); S.pin = null; }
-  function pinPath(b) { return "boards/" + b.name + "/factory-pin.json"; }
   function pinShow(b) {
     pinHide();
     var mine = S.pin = { unit: b.name, value: "", err: "" };
     render();
-    blob(pinPath(b)).then(function (t) { return S.pin === mine && S.seed ? openPin(S.seed, S.pub, b.name, JSON.parse(t)) : null; }).then(function (pin) {
-      if (S.pin !== mine || pin === null) return;       // locked, hidden or another unit opened meanwhile
-      if (!/^[0-9]{6}$/.test(pin)) throw new Error("not a PIN");
+    window.openPin(S.seed, unb64(S.pub), b.name, b.pin).then(function (pin) {
+      if (S.pin !== mine) return;             // locked, hidden or another unit opened meanwhile
       mine.value = pin;
     }).catch(function () { mine.err = "This PIN could not be opened. The unit may have filed it for a different owner key."; }).then(function () {
       if (S.pin !== mine) return;
@@ -958,7 +957,7 @@
     });
   }
   function pinCard(b, withReset) {
-    var has = S.tree.some(function (t) { return t.path === pinPath(b); }), p = S.pin && S.pin.unit === b.name ? S.pin : null;
+    var has = !!b.pin, p = S.pin && S.pin.unit === b.name ? S.pin : null;
     return h("section", { class: "card", id: "pincard" }, h("h2", null, "Sticker PIN"),
       !has ? h("p", { class: "sub", id: "nopin" }, "This unit has no sticker PIN.") : [
         h("p", { class: "sub" }, "The 6-digit PIN printed on the unit's sticker, for when the sticker is lost or cannot be read. It is what a PIN reset or a factory reset goes back to, not necessarily the PIN in use now."),
@@ -975,8 +974,8 @@
   function resetting(b) { return !!S.flight[b.name + ":factory-reset"] || pending(b).some(function (c) { return c.cmd === "factory-reset"; }); }
   function factoryReset(b, arg) {
     serialBox(b, (arg ? "Reset " + b.name + " anyway?" : "Factory reset " + b.name + "?"), [
-      arg ? "Its lights are on. They will stop, and the show on it is cleared." : "The show, the lights set up on it and the PINs chosen by its owner are cleared.",
-      "The unit keeps its software, serial number, Wi-Fi and sticker PIN, and a copy of the show for 30 days."], "Factory reset", function () {
+      arg ? "Its lights are on. They will stop, and everything set up on the unit is erased." : "The show, the saved shows, the schedule, the lights set up on it and the PINs its owner chose are erased.",
+      "The unit keeps its software, serial number, Wi-Fi and sticker PIN, and a copy of the shows for 30 days."], "Factory reset", function () {
       send(b, "factory-reset", arg, RESET_LIFE_S).then(function () { toast("Factory reset sent to " + b.name + ". Waiting for the unit."); }).catch(oops);
     });
   }
