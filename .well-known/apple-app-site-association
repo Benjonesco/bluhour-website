@@ -1,0 +1,13 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["665GCGZ23V.com.bluhourdmx.app"],
+        "components": [
+          { "/": "/u/*", "#": "setup", "exclude": true },
+          { "/": "/u/", "?": "BH-????", "caseSensitive": false }
+        ]
+      }
+    ]
+  }
+}
