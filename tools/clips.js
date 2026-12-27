@@ -13,6 +13,8 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
 const CLIPS = {
   home:  { len: 6, before: [], steps: [[1.5, 'Neon'], [3, 'Inferno'], [4.5, 'Peak Hour']] },
   stage: { len: 6, slow: 12, fps: 24, before: ['sec:stage', 'Main room', 'Show crowd'], steps: [] },
+  /* the highlights tile on the home page: the 3D picture alone, close to the crowd. view: turn (pixels dragged) and zoom (wheel clicks) from the Front view */
+  room:  { len: 6, slow: 12, fps: 24, crf: 25, size: [960, 540], scale: '800:450', bare: true, view: { x: -67, y: -6, wheel: 4 }, before: ['Afterglow', 'sec:stage', 'Main room', 'Show crowd', 'Front'], steps: [] },
   lab:   { len: 9, before: ['sec:lab'], steps: [[1, 'Ocean wave'], [3.2, '+ Layer'], [4.8, 'Center out'], [6.8, 'Send to the lights']] },   /* v1.60: an idea opens in the preview, gets a second layer, then goes to the lights */
 };
 
@@ -45,6 +47,15 @@ const CLIPS = {
       if (!ok) console.log(name + ': could not find "' + t + '" (the panel layout may have changed)');
     };
     for (const t of C.before) { await tap(t); await sleep(1200); }
+    if (C.bare) {
+      const [w, h] = C.size; await p.setViewport({ width: w, height: h });
+      await p.addStyleTag({ content: '.stagebar,.stagedock{display:none!important}.stage{position:fixed!important;inset:0!important;z-index:99999;width:100vw!important;height:100vh!important;border:0!important;border-radius:0!important}' });
+      await sleep(1500);
+      await p.mouse.move(w / 2, h / 2);
+      for (let i = 0; i < C.view.wheel; i++) { await p.mouse.wheel({ deltaY: -100 }); await sleep(120); }
+      await p.mouse.down(); await p.mouse.move(w / 2 + C.view.x, h / 2 + C.view.y, { steps: 6 }); await p.mouse.up();
+      await sleep(6000);
+    }
     await sleep(2500);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clip-')); const frames = [];
     const cdp = await p.target().createCDPSession();
@@ -57,14 +68,10 @@ const CLIPS = {
     const list = frames.map(([n, ts], i) => `file '${n}'\nduration ${(((frames[i + 1] || [0, ts + 0.1 * S])[1] - ts) / S).toFixed(4)}`).join('\n') + `\nfile '${frames[frames.length - 1][0]}'\n`;
     fs.writeFileSync(path.join(dir, 'list.txt'), list);
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(dir, 'list.txt'), '-t', String(C.len),
-      '-vf', `fps=${C.fps || 15},scale=960:600:flags=lanczos`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '29', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', path.join(out, `clip-${name}.mp4`)]);
+      '-vf', `fps=${C.fps || 15},scale=${C.scale || '960:600'}:flags=lanczos`, '-c:v', 'libx264', '-preset', 'slow', '-crf', String(C.crf || 29), '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', path.join(out, `clip-${name}.mp4`)]);
     console.log(name, frames.length, 'frames,', Math.round(fs.statSync(path.join(out, `clip-${name}.mp4`)).size / 1024), 'KB');
   }
-  /* the picture part of the 3D clip, for the highlights near the end of the home page */
-  if (want.includes('stage')) {
-    const crop = 'crop=540:304:150:182';
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', path.join(out, 'clip-stage.mp4'), '-vf', crop, '-c:v', 'libx264', '-preset', 'slow', '-crf', '28', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', path.join(out, 'clip-room.mp4')]);
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', path.join(out, 'clip-stage.mp4'), '-vf', crop, '-frames:v', '1', path.join(out, 'clip-room.webp')]);
-  }
+  if (want.includes('room'))                   // the still shown before the clip plays, and to visitors who ask for less motion
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', '1', '-i', path.join(out, 'clip-room.mp4'), '-frames:v', '1', '-quality', '86', path.join(out, 'clip-room.webp')]);
   await b.close(); srv.close();
 })();
