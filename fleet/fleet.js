@@ -9,12 +9,14 @@
   var API = "https://api.github.com";
   var VAULT = "bluhour.units.vault", SESSION = "bluhour.units.session";
   var BUSY = { install: "Installing", restart: "Restarting the app", reboot: "Restarting the board", check: "Checking", undo: "Going back", diag: "Running diagnostics",
-               "show-export": "Exporting", session: "Logging on", logoff: "Logging off", report: "Fetching" };
+               "show-export": "Exporting", "pin-reset": "Resetting the PIN", "factory-reset": "Resetting the unit", session: "Logging on", logoff: "Logging off", report: "Fetching" };
   var LOOK = ["session", "logoff", "report", "check", "diag"];
-  var ROUNDS = 600000, IDLE_LOCK_MIN = 30, SILENT_H = 3;
+  var ROUNDS = 600000, IDLE_LOCK_MIN = 30, SILENT_H = 3, PIN_SHOW_S = 30;
+  var RESET_LIFE_S = 300;                     // a factory reset the unit has not picked up in five minutes is void: it must never come as a surprise later
   var S = { token: "", logs: "", src: "", seed: null, key: null, pub: "", login: "", branch: "",
             tree: [], blobs: {}, boards: [], view: "fleet", unit: "", tab: "health", timer: 0, lastTouch: Date.now(),
-            ownerKey: null, releases: null, bio: null, bioPass: "", bioTried: false, bioAsked: false, push: "", pushTok: "", pushBusy: false, pushErr: "", relAt: 0, relErr: "", offered: {}, flight: {}, autoUntil: 0, text: {}, busy: {}, archived: {}, live: {}, quick: 0 };
+            ownerKey: null, releases: null, bio: null, bioPass: "", bioTried: false, bioAsked: false, push: "", pushTok: "", pushBusy: false, pushErr: "", relAt: 0, relErr: "", offered: {}, flight: {}, autoUntil: 0, text: {}, busy: {}, archived: {}, live: {}, quick: 0,
+            pin: null, pinTimer: 0 };           // pin: the one sticker PIN on show, {unit, value} or {unit, err}; only ever in memory
   var TOPICS = { lights: "Lights not responding", color: "Wrong colors or levels", panel: "Screen slow or stuck", connect: "Cannot connect a phone or tablet", sound: "Sound reactive not working", other: "Something else" };
   var app = document.getElementById("app");
   // An iPad on its side (or a 13-inch one either way): the units stay listed on the left and the open one is on the right.
@@ -415,7 +417,7 @@
   function lock() {
     S.bioPass = ""; S.bioTried = true;        // after a lock Face ID waits for its button
     sessionStorage.removeItem(SESSION);
-    clearTimeout(S.timer); clearTimeout(S.quick); S.live = {};
+    clearTimeout(S.timer); clearTimeout(S.quick); S.live = {}; pinHide();
     S.pushTok = ""; S.push = ""; S.releases = null; S.relAt = 0; S.relErr = ""; S.token = ""; S.seed = null; S.key = null; S.tree = []; S.blobs = {}; S.boards = []; S.text = {}; S.wantUnit = "";
     document.getElementById("who").textContent = "";
     document.getElementById("lock").hidden = true;
@@ -757,6 +759,18 @@
     m.hidden = false;
     m.querySelector("#confirm-yes").focus();
   }
+  function serialBox(b, title, text, yes, fn) {   // a confirmation that needs the unit's serial typed in
+    var m = document.getElementById("modal");
+    function close() { m.hidden = true; m.replaceChildren(); }
+    function right() { return box.value.trim().toUpperCase() === b.name.toUpperCase(); }
+    var box = h("input", { type: "text", id: "confirm-serial", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", on: { input: function () { go.disabled = !right(); } } });
+    var go = h("button", { class: "btn danger", id: "confirm-yes", type: "submit", disabled: true }, yes);
+    m.replaceChildren(h("form", { class: "card", role: "dialog", "aria-modal": "true", on: { submit: function (ev) { ev.preventDefault(); if (right()) { close(); fn(); } } } },
+      h("h1", null, title), text.map(function (t) { return h("p", null, t); }), h("label", null, "Type " + b.name + " to go on", box),
+      h("div", { class: "row" }, h("span", { class: "grow" }), h("button", { class: "btn quiet", id: "confirm-no", type: "button", on: { click: close } }, "Cancel"), go)));
+    m.hidden = false;
+    box.focus();
+  }
   function dl(pairs) {
     return h("dl", null, pairs.filter(function (p) { return p && p[1] != null && p[1] !== ""; }).map(function (p) { return [h("dt", null, p[0]), h("dd", null, p[1])]; }));
   }
@@ -783,8 +797,11 @@
       ". A unit that is not logged on looks for commands every " + every(st) + "; a logged on unit, every few seconds."));
     var last = (((st.commands || {}).results) || []).slice(-1)[0];
     var stale = last && !last.ok && last.cmd === "install" && (st.update || {}).restart_needed;      // the build is in place: nothing failed that matters
-    if (last && !stale && (S.busy[b.name] || []).some(function (c) { return c.id === last.id; }))
-      head.push(h("div", { class: "banner " + (last.ok ? "info" : "bad"), id: "lastresult" }, (last.ok ? "Done: " : "Did not work: ") + last.cmd + ". " + last.msg));
+    if (last && !stale && (S.busy[b.name] || []).some(function (c) { return c.id === last.id; })) {
+      var inUse = !last.ok && last.cmd === "factory-reset" && /^in use: /.test(last.msg || "");
+      head.push(h("div", { class: "banner " + (last.ok ? "info" : "bad"), id: "lastresult" }, inUse ? "Not reset. The unit is " + last.msg + " " : (last.ok ? "Done: " : "Did not work: ") + last.cmd + ". " + last.msg,
+        inUse ? h("button", { class: "btn small danger", id: "resetanyway", disabled: resetting(b), on: { click: function () { factoryReset(b, "anyway"); } } }, "Reset anyway") : null));
+    }
 
     loadReleases();
     if (ks === "on") { autoCheck(b); offer(b); }                 // the install and restart prompts, logged on or not
@@ -800,7 +817,7 @@
         h("p", null, "Until you log on, this unit sends only its build, whether it is well and whether an update is waiting. Logging on asks it for the full picture: hardware, numbers, logs, and the controls."),
         h("div", { class: "row" }, ask(b, "Log on", "session", "30", { gold: true, disabled: wait.some(function (c) { return c.cmd === "session"; }) }),
           h("span", { class: "sub" }, "The unit picks this up within about " + every(st) + " and stays logged on for 30 minutes.")));
-      return show(head, S.tab === "notes" ? [notesCard(b), body] : [body, notesCard(b)], st.detail === "full" && when(st.time) ? [h("p", { class: "sub" }, "As of its last report:"), healthTab(b)] : smallCard(st), historyCard(b));
+      return show(head, S.tab === "notes" ? [notesCard(b), body] : [body, notesCard(b)], h("div", { class: "grid" }, pinCard(b)), st.detail === "full" && when(st.time) ? [h("p", { class: "sub" }, "As of its last report:"), healthTab(b)] : smallCard(st), historyCard(b));
     }
     // logged on: keep it open while this page is being used, for at most two hours without a click
     if (!S.autoUntil) S.autoUntil = Date.now() + 2 * 3600000;
@@ -917,7 +934,60 @@
         h("div", { class: "row" },
           ask(b, "Restart the app", "restart", "", { confirm: "The lighting app stops for a few seconds. Lights hold their last look and what was playing comes back." }),
           ask(b, "Restart the board", "reboot", "", { danger: true, confirm: "The whole unit restarts. Expect it to be away for about a minute. Do not do this during a show." }),
-          ask(b, "Report now", "report"))));
+          ask(b, "Report now", "report"))),
+      pinCard(b, true), resetCard(b));
+  }
+  // ---------------------------------------------------------------- the sticker PIN, and factory reset
+  // Each unit files its sticker PIN in the private reports repository, encrypted to the owner key, so only the passphrase
+  // opens it and it can be read while the unit is offline. It is opened on a tap and shown for half a minute. The PIN is
+  // never stored, copied, logged or put in an address.
+  function pinHide() { clearTimeout(S.pinTimer); S.pin = null; }
+  function pinPath(b) { return "boards/" + b.name + "/factory-pin.json"; }
+  function pinShow(b) {
+    pinHide();
+    var mine = S.pin = { unit: b.name, value: "", err: "" };
+    render();
+    blob(pinPath(b)).then(function (t) { return S.pin === mine && S.seed ? openPin(S.seed, S.pub, b.name, JSON.parse(t)) : null; }).then(function (pin) {
+      if (S.pin !== mine || pin === null) return;       // locked, hidden or another unit opened meanwhile
+      if (!/^[0-9]{6}$/.test(pin)) throw new Error("not a PIN");
+      mine.value = pin;
+    }).catch(function () { mine.err = "This PIN could not be opened. The unit may have filed it for a different owner key."; }).then(function () {
+      if (S.pin !== mine) return;
+      S.pinTimer = setTimeout(function () { pinHide(); render(); }, PIN_SHOW_S * 1000);
+      render();
+    });
+  }
+  function pinCard(b, withReset) {
+    var has = S.tree.some(function (t) { return t.path === pinPath(b); }), p = S.pin && S.pin.unit === b.name ? S.pin : null;
+    return h("section", { class: "card", id: "pincard" }, h("h2", null, "Sticker PIN"),
+      !has ? h("p", { class: "sub", id: "nopin" }, "This unit has no sticker PIN.") : [
+        h("p", { class: "sub" }, "The 6-digit PIN printed on the unit's sticker, for when the sticker is lost or cannot be read. It is what a PIN reset or a factory reset goes back to, not necessarily the PIN in use now."),
+        p && p.value ? h("p", { class: "mono", id: "pinvalue" }, p.value.slice(0, 3) + " " + p.value.slice(3)) : null,
+        p && p.err ? h("p", { class: "err", id: "pinerr" }, p.err) : null,
+        h("div", { class: "row" }, p && p.value
+          ? [h("button", { class: "btn", id: "pinhide", on: { click: function () { pinHide(); render(); } } }, "Hide"), h("span", { class: "sub" }, "Hides by itself after " + PIN_SHOW_S + " seconds.")]
+          : h("button", { class: "btn", id: "pinshow", disabled: !!(p && !p.err), on: { click: function () { pinShow(b); } } }, "Show PIN"))],
+      withReset ? [h("p", { class: "sub" }, has ? "Forgotten PIN: this puts the PIN back to the one on the sticker." : "Forgotten PIN: this puts the Setup PIN back to 1234."),
+        h("div", { class: "row" }, ask(b, has ? "Reset to the sticker PIN" : "Reset the PIN to 1234", "pin-reset", "", { confirm: has
+          ? "The PIN for connecting and the Setup PIN both go back to the one on the unit's sticker. The lights are not touched."
+          : "The Setup PIN goes back to 1234, and the panel asks for a new one at the next visit to Setup. The lights are not touched." }))] : null);
+  }
+  function resetting(b) { return !!S.flight[b.name + ":factory-reset"] || pending(b).some(function (c) { return c.cmd === "factory-reset"; }); }
+  function factoryReset(b, arg) {
+    serialBox(b, (arg ? "Reset " + b.name + " anyway?" : "Factory reset " + b.name + "?"), [
+      arg ? "Its lights are on. They will stop, and the show on it is cleared." : "The show, the lights set up on it and the PINs chosen by its owner are cleared.",
+      "The unit keeps its software, serial number, Wi-Fi and sticker PIN, and a copy of the show for 30 days."], "Factory reset", function () {
+      send(b, "factory-reset", arg, RESET_LIFE_S).then(function () { toast("Factory reset sent to " + b.name + ". Waiting for the unit."); }).catch(oops);
+    });
+  }
+  function resetCard(b) {
+    var knows = Number(b.st.service) >= 4, view = (b.st.commands || {}).controls === "view", kept = files(b.name, "shows")[0], busy = resetting(b);
+    return h("section", { class: "card", id: "resetcard" }, h("h2", null, "Factory reset"),
+      h("p", { class: "sub" }, "Puts the unit back to how it was when it was new. It keeps its software, serial number, Wi-Fi and sticker PIN, and a copy of the show for 30 days."),
+      knows ? null : h("p", { class: "sub", id: "resetold" }, "This unit's service is too old for this. It needs service version 4 or later."),
+      h("p", { class: "sub" }, kept ? "Newest exported show: " + kept : "Its show has not been exported yet. Export it first to keep a copy here."),
+      h("div", { class: "row" }, ask(b, "Export the show first", "show-export"),
+        h("button", { class: "btn danger", id: "factoryreset", disabled: !knows || view || busy, title: view ? "This unit is set to look-only (REMOTE_CONTROLS=view)" : null, on: { click: function () { factoryReset(b, ""); } } }, busy ? BUSY["factory-reset"] + "…" : "Factory reset")));
   }
   function viewer(key, path, empty) {          // a text file from the repository, with a filter box
     var pre = h("pre", { id: "viewer" }, "Loading…"), box = h("input", { type: "search", placeholder: "Show only lines containing…", "aria-label": "Filter lines" });
@@ -1000,7 +1070,7 @@
   }
 
   // ---------------------------------------------------------------- refresh loop
-  function render() { if (!S.token) return; if (S.view === "unit") unitView(); else fleetView(); }
+  function render() { if (!S.token) return; if (S.pin && (S.view !== "unit" || S.unit !== S.pin.unit)) pinHide(); if (S.view === "unit") unitView(); else fleetView(); }
   function typing() { var a = document.activeElement; return a && (a.tagName === "INPUT" || a.tagName === "SELECT" || a.tagName === "TEXTAREA") && app.contains(a) && (a.type !== "file" ? a.value : a.files.length); }
   function refresh(manual) {
     loadReleases();
@@ -1048,6 +1118,7 @@
   WIDE.addEventListener("change", function () { if (!typing()) render(); });      // turned on its side; while typing, the next refresh does it
   ["pointerdown", "keydown"].forEach(function (ev) { document.addEventListener(ev, function () { S.lastTouch = Date.now(); }, true); });
   document.getElementById("lock").addEventListener("click", lock);
+  document.addEventListener("visibilitychange", function () { if (document.hidden && S.pin) { pinHide(); render(); } });
 
   // #unit=BH-0001 opens that unit's notes once the page is unlocked. The part after # never leaves the browser.
   (function () {
