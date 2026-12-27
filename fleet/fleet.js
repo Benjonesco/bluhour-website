@@ -14,7 +14,7 @@
   var ROUNDS = 600000, IDLE_LOCK_MIN = 30, SILENT_H = 3;
   var S = { token: "", logs: "", src: "", seed: null, key: null, pub: "", login: "", branch: "",
             tree: [], blobs: {}, boards: [], view: "fleet", unit: "", tab: "health", timer: 0, lastTouch: Date.now(),
-            ownerKey: null, releases: null, bio: null, bioPass: "", bioTried: false, bioAsked: false, push: "", pushTok: "", pushBusy: false, pushErr: "", relAt: 0, relErr: "", offered: {}, flight: {}, autoUntil: 0, text: {}, busy: {}, archived: {} };
+            ownerKey: null, releases: null, bio: null, bioPass: "", bioTried: false, bioAsked: false, push: "", pushTok: "", pushBusy: false, pushErr: "", relAt: 0, relErr: "", offered: {}, flight: {}, autoUntil: 0, text: {}, busy: {}, archived: {}, live: {}, quick: 0 };
   var TOPICS = { lights: "Lights not responding", color: "Wrong colors or levels", panel: "Screen slow or stuck", connect: "Cannot connect a phone or tablet", sound: "Sound reactive not working", other: "Something else" };
   var app = document.getElementById("app");
   // An iPad on its side (or a 13-inch one either way): the units stay listed on the left and the open one is on the right.
@@ -181,6 +181,8 @@
       return Promise.all(Object.keys(names).sort().map(function (n) {
         return Promise.all([blob("boards/" + n + "/status.json"), blob("boards/" + n + "/notes.json"), blob("boards/" + n + "/commands.json")]).then(function (r) {
           var st = {}; try { st = JSON.parse(r[0] || "{}"); } catch (e) { /* a half-written file: treated as no report */ }
+          var live = S.live[n];               // read straight from the unit's file a moment ago: the list can lag behind it
+          if (live && (when(live.time) || 0) > (when(st.time) || 0)) st = live; else delete S.live[n];
           var cmds = []; try { cmds = (JSON.parse(r[2] || "{}").commands || []).filter(function (c) { return c && c.id && c.cmd; }); } catch (e) { cmds = []; }
           return { name: n, st: st, notes: notesDoc(r[1]), cmds: cmds };
         });
@@ -413,7 +415,7 @@
   function lock() {
     S.bioPass = ""; S.bioTried = true;        // after a lock Face ID waits for its button
     sessionStorage.removeItem(SESSION);
-    clearTimeout(S.timer);
+    clearTimeout(S.timer); clearTimeout(S.quick); S.live = {};
     S.pushTok = ""; S.push = ""; S.releases = null; S.relAt = 0; S.relErr = ""; S.token = ""; S.seed = null; S.key = null; S.tree = []; S.blobs = {}; S.boards = []; S.text = {}; S.wantUnit = "";
     document.getElementById("who").textContent = "";
     document.getElementById("lock").hidden = true;
@@ -714,20 +716,23 @@
     return sendNow(b, cmd, arg, life).then(function (c) { delete S.flight[fkey]; return c; }, function (e) { delete S.flight[fkey]; throw e; });
   }
   function sendNow(b, cmd, arg, life) {
-    var now = Math.floor(Date.now() / 1000);
+    var now = Math.floor(Date.now() / 1000), path = "boards/" + b.name + "/commands.json";
     var c = { id: crypto.randomUUID(), serial: b.name, cmd: cmd, arg: arg || "", issued: now, expires: now + (life || 900) };
     var text = "bluhour-command-v1\n" + [c.serial, c.id, c.cmd, c.arg, c.issued, c.expires].join("\n");
     return crypto.subtle.sign({ name: "Ed25519" }, S.key, utf8(text)).then(function (sig) {
       c.sig = b64(sig);
-      return gh("GET", repoPath("boards/" + b.name + "/commands.json"), { raw: true, missing: "" });
-    }).then(function (txt) {
-      var old = []; try { old = JSON.parse(txt).commands || []; } catch (e) { /* none yet */ }
+      return gh("GET", repoPath(path), { missing: null });
+    }).then(function (cur) {
+      var old = []; try { old = JSON.parse(new TextDecoder().decode(unb64(cur.content))).commands || []; } catch (e) { /* none yet */ }
       var done = {}; (((b.st.commands || {}).results) || []).forEach(function (r) { done[r.id] = 1; });
       old = old.filter(function (o) { return o && !done[o.id] && o.expires > now; }).slice(-8);
-      return putFile("boards/" + b.name + "/commands.json", JSON.stringify({ commands: old.concat([c]) }, null, 1) + "\n", b.name + ": " + cmd + " asked from the units page");
+      var body = { message: b.name + ": " + cmd + " asked from the units page", content: b64(utf8(JSON.stringify({ commands: old.concat([c]) }, null, 1) + "\n")), branch: S.branch };
+      if (cur && cur.sha) body.sha = cur.sha;
+      return gh("PUT", repoPath(path), { body: body });
     }).then(function () {
       (S.busy[b.name] = S.busy[b.name] || []).push(c);
       render(); schedule(5000);
+      watch(b.name, c);
       return c;
     });
   }
@@ -1001,6 +1006,34 @@
     loadReleases();
     pushSync();
     return loadTree().then(function () { if (manual || !typing()) render(); schedule(); }).catch(function (e) { oops(e); if (S.token) schedule(60000); });
+  }
+  // While a command is on its way, the unit's own report is looked at every two seconds, so the answer shows as soon as
+  // the unit has written it. GitHub does not count an "unchanged" answer against the hourly limit. After a minute and a
+  // half, or if a look fails, the ordinary refresh below carries on alone.
+  function watch(name, c) {
+    var until = Date.now() + 90000, tag = "", path = repoPath("boards/" + name + "/status.json");
+    clearTimeout(S.quick);
+    function next() { S.quick = setTimeout(look, 2000); }
+    function look() {
+      if (!S.token || Date.now() > until || !(S.busy[name] || []).some(function (x) { return x.id === c.id; })) return;
+      if (document.hidden) return next();
+      var h = { "Accept": "application/vnd.github.raw+json", "Authorization": "Bearer " + S.token, "X-GitHub-Api-Version": "2022-11-28" };
+      if (tag) h["If-None-Match"] = tag;
+      fetch(API + path, { cache: "no-store", headers: h }).then(function (r) {
+        if (r.status === 304) return next();
+        if (!r.ok) return;                      // the ordinary refresh says what is wrong
+        tag = r.headers.get("ETag") || "";
+        return r.json().then(function (st) {
+          var b = unitOf(name);
+          if (!S.token || !b) return;
+          if (!(((st.commands || {}).results) || []).some(function (x) { return x.id === c.id; })) return next();
+          S.live[name] = b.st = st;
+          if (!typing()) render();
+          schedule(3000);                       // the logs follow the report by a second or two
+        });
+      }).catch(function () { /* the ordinary refresh carries on */ });
+    }
+    next();
   }
   function schedule(ms) {
     clearTimeout(S.timer);
