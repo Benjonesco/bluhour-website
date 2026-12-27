@@ -262,3 +262,19 @@
   if (!v || !('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { var p = v.play(); if (p) p.catch(function () {}); } else v.pause(); }); }, { threshold: .2 }).observe(v);
 })();
+
+/* the full write-up: mark the topic being read in the contents list */
+(function () {
+  var links = Array.prototype.slice.call(document.querySelectorAll('.toc a'));
+  if (!links.length) return;
+  var parts = links.map(function (a) { return document.getElementById(a.getAttribute('href').slice(1)); }), busy = false;
+  function mark() {
+    busy = false;
+    var at = 0;
+    parts.forEach(function (p, i) { if (p && p.getBoundingClientRect().top < window.innerHeight * .35) at = i; });
+    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) at = parts.length - 1;
+    links.forEach(function (a, i) { if (i === at) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
+  }
+  window.addEventListener('scroll', function () { if (!busy) { busy = true; requestAnimationFrame(mark); } }, { passive: true });
+  mark();
+})();
