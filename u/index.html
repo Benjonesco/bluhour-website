@@ -283,6 +283,10 @@
     copyText(serial).then(function () { say('Copied ' + serial); }, function () { say('Could not copy. The serial is ' + serial); });
   };
   $('appSkip').onclick = function () { mem.noApp = 1; save(); restart(); show(); };
+  var leaving = false;      /* a reload cuts the lookup short, which is not the internet going */
+  window.addEventListener('beforeunload', function () { leaving = true; setTimeout(function () { leaving = false; }, 3000); });
+  window.addEventListener('pagehide', function () { leaving = true; });
+  window.addEventListener('pageshow', function () { leaving = false; });
   window.addEventListener('hashchange', function () { startSetup(); restart(); show(); });
 
   /* ---- the walk-through */
@@ -324,7 +328,7 @@
       S.wasOffline = false;
     }, function () {
       S.offline = true; S.wasOffline = true;
-      if (mem.mode === 'setup' && mem.step === 2) { mem.step = 3; mem.t = Date.now(); save(); }      /* the internet went: this phone has joined the unit's Wi-Fi */
+      if (!leaving && mem.mode === 'setup' && mem.step === 2) { mem.step = 3; mem.t = Date.now(); save(); }      /* the internet went: this phone has joined the unit's Wi-Fi */
     }).then(function () { return reach(known()); }).then(null, function () {}).then(function () { busy = false; S.looked = true; if (!S.found) { show(); next(); } });
   }
   window.addEventListener('online', look); window.addEventListener('offline', look);
