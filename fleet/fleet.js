@@ -615,7 +615,7 @@
         h("td", null, { on: "Ready", off: "Not set up", other: "Other key" }[keyState(b.st)]));
     });
     show(ownerWarning(),
-      h("div", { class: "row" }, h("h1", null, "All units"), h("span", { class: "grow" }), h("button", { class: "btn small quiet", on: { click: function () { refresh(true); } } }, "Refresh")),
+      h("div", { class: "row" }, h("h1", null, "All units"), h("span", { class: "grow" }), WIDE.matches ? null : h("button", { class: "btn small", id: "business", on: { click: openBusiness } }, "Business"), h("button", { class: "btn small quiet", on: { click: function () { refresh(true); } } }, "Refresh")),
       openReportsCard(),
       h("div", { class: "tiles" },
         h("div", { class: "tile" }, h("b", null, S.boards.length), h("span", null, "units")),
@@ -649,13 +649,14 @@
         h("p", { class: "sub" }, "For the BluHour Fleet app on another phone or iPad: copy the link here and paste it on that device's setup screen. In a browser, open the link itself. Or save the file to iCloud Drive and choose it there.")) : null);
   }
   function sideList() {                        // every unit, always in reach, beside whatever is open
-    var latest = latestBuild(), home = S.view !== "unit";
+    var latest = latestBuild(), home = S.view === "fleet";
     return h("nav", { class: "side", id: "side", "aria-label": "Units" },
       h("button", { class: "sideitem home", id: "sidehome", "aria-current": home ? "page" : null, on: { click: function () { S.view = "fleet"; window.scrollTo(0, 0); render(); schedule(); } } },
         h("b", null, "All units"), h("span", { class: "sub" }, S.boards.length + (S.boards.length === 1 ? " unit" : " units"))),
+      h("button", { class: "sideitem home", id: "sidebusiness", "aria-current": S.view === "business" ? "page" : null, on: { click: openBusiness } }, h("b", null, "Business"), h("span", { class: "sub" }, "Website")),
       S.boards.map(function (b) {
         var s = stateOf(b.st, latest), a = b.st.app || {}, open = openReports(b).length, build = a.build || (b.st.update || {}).on_disk;
-        return h("button", { class: "sideitem", "data-unit": b.name, "aria-current": !home && S.unit === b.name ? "page" : null, on: { click: function () { openUnit(b.name); } } },
+        return h("button", { class: "sideitem", "data-unit": b.name, "aria-current": S.view === "unit" && S.unit === b.name ? "page" : null, on: { click: function () { openUnit(b.name); } } },
           h("span", { class: "line" }, h("b", { class: "mono" }, b.name), h("span", { class: "sub" }, ago(when(b.st.time)))),
           h("span", { class: "line" }, h("span", { class: "venue" }, b.st.venue || "No venue"), h("span", { class: "sub" }, build ? "Build " + build : "")),
           h("span", { class: "state " + s[0] }, s[1]),
@@ -1044,8 +1045,15 @@
         })) : h("p", { class: "sub" }, "None yet.")));
   }
 
+  // ---------------------------------------------------------------- business (business.js)
+  function openBusiness() { S.view = "business"; window.scrollTo(0, 0); render(); schedule(); }
+  function businessView() {
+    window.BluHourBusiness.view({ h: h, show: show, blob: blob, ago: ago, oops: oops, refresh: function () { refresh(true); },
+      current: function () { return S.token && S.view === "business"; }, back: function () { S.view = "fleet"; render(); schedule(); } });
+  }
+
   // ---------------------------------------------------------------- refresh loop
-  function render() { if (!S.token) return; if (S.loginPw && (S.view !== "unit" || S.unit !== S.loginPw.unit)) loginHide(); if (S.view === "unit") unitView(); else fleetView(); }
+  function render() { if (!S.token) return; if (S.loginPw && (S.view !== "unit" || S.unit !== S.loginPw.unit)) loginHide(); if (S.view === "unit") unitView(); else if (S.view === "business") businessView(); else fleetView(); }
   function typing() { var a = document.activeElement; return a && (a.tagName === "INPUT" || a.tagName === "SELECT" || a.tagName === "TEXTAREA") && app.contains(a) && (a.type !== "file" ? a.value : a.files.length); }
   function refresh(manual) {
     loadReleases();
