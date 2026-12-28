@@ -79,7 +79,7 @@
   The phone has no internet while it is on the unit's own Wi-Fi, so u/sw.js keeps a copy of this page for a reload.
   The app: /.well-known/apple-app-site-association lets the BluHour iPhone and iPad app open /u/?BH-0001 itself.
   "#setup" on the end always stays in the browser and starts at the walk-through; the app uses it to set up a unit.
-  APP_LIVE below switches on the App Store button, for iPhone and iPad only. Leave it off until the app is in the store.
+  APP_LIVE below switches on the App Store button, for iPhone and iPad only. It is on because the app is in the store.
 
   Everything shown here is fixed text or set with textContent. Checked by tools/test_unit_page.mjs.
 -->
@@ -165,7 +165,7 @@
 </main>
 <script>
 (function () {
-  var APP_LIVE = false;
+  var APP_LIVE = true;
   var SERVICE = 'https://bluhour-names.ben-4b5.workers.dev';
   var HOTSPOT = 'http://192.168.50.1:7080/';
   var LOOK_MS = 5000, SLOW_AFTER_MS = 2 * 60000, GIVE_UP_MS = 20 * 60000, LATE_MS = 2 * 60000, WIZARD_KEEP_MS = 2 * 3600000;

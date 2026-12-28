@@ -154,8 +154,9 @@ try {
   const aasa = JSON.parse(fs.readFileSync(path.join(ROOT, '.well-known/apple-app-site-association'), 'utf8')).applinks.details[0];
   check('the app link file: setup is left to the browser first, then the label opens the app', aasa.components[0].exclude === true && aasa.components[0]['#'] === 'setup' && aasa.components[1]['?'] === 'BH-????' && fs.existsSync(path.join(ROOT, '.nojekyll')));
   ({ cx, pg } = await phone({ ua: IPHONE }));
-  await pg.goto(U + '?BH-0600'); await pg.waitForSelector('#choose:not([hidden])');
-  check('as published, an iPhone is not offered the app', !(await vis(pg, '#app')));
+  await pg.goto(U + '?BH-0600'); await pg.waitForSelector('#app:not([hidden])');
+  check('as published, an iPhone is offered the app', await vis(pg, '#appGet'));
+  await pg.click('#appSkip'); await pg.waitForSelector('#choose:not([hidden])');
   await pg.click('#copy'); await pg.waitForFunction(() => /^Copied/.test(document.querySelector('#copy').textContent));
   check('copy puts just the serial on the clipboard', await pg.evaluate(() => navigator.clipboard.readText()) === 'BH-0600');
   await pg.goto(U + '?BH-0601#setup');
