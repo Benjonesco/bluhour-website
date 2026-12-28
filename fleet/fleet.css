@@ -162,3 +162,4 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .netrow label{flex:1 1 130px;margin:0}
 .netrow label.tick{flex:1 0 100%;display:flex;flex-direction:row;align-items:center;gap:8px;min-height:40px}
 .netrow label.tick input{width:20px;height:20px;margin:0;flex:none;display:inline-block}
+.loginvalue{font-size:17px;flex:1 1 auto;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}

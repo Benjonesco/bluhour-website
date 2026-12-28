@@ -9,11 +9,11 @@
   var API = "https://api.github.com";
   var VAULT = "bluhour.units.vault", SESSION = "bluhour.units.session";
   var BUSY = { install: "Installing", restart: "Restarting the app", reboot: "Restarting the board", check: "Checking", undo: "Going back", diag: "Running diagnostics",
-               "show-export": "Exporting", "pin-reset": "Resetting the PIN", "factory-reset": "Resetting the unit", "net-scan": "Looking", session: "Logging on", logoff: "Logging off", report: "Fetching" };
+               "show-export": "Exporting", "pin-reset": "Resetting the PIN", "factory-reset": "Resetting the unit", "password-reset": "Making a new password", "net-scan": "Looking", session: "Logging on", logoff: "Logging off", report: "Fetching" };
   var LOOK = ["session", "logoff", "report", "check", "diag", "net-scan"];
   var ROUNDS = 600000, IDLE_LOCK_MIN = 30, SILENT_H = 3, PIN_SHOW_S = 30;
   var NET_LIFE_S = 300;                       // the same for a network change
-  var RESET_LIFE_S = 300;                     // a factory reset the unit has not picked up in five minutes is void: it must never come as a surprise later
+  var RESET_LIFE_S = 300;                     // a factory reset the unit has not picked up in five minutes is void: it must never come as a surprise later. The same for a new login password
   var S = { token: "", logs: "", src: "", seed: null, key: null, pub: "", login: "", branch: "",
             tree: [], blobs: {}, boards: [], view: "fleet", unit: "", tab: "health", timer: 0, lastTouch: Date.now(),
             ownerKey: null, releases: null, bio: null, bioPass: "", bioTried: false, bioAsked: false, push: "", pushTok: "", pushBusy: false, pushErr: "", relAt: 0, relErr: "", offered: {}, flight: {}, autoUntil: 0, text: {}, busy: {}, archived: {}, live: {}, quick: 0,
@@ -183,14 +183,15 @@
       var names = {};
       S.tree.forEach(function (x) { var m = /^boards\/([^/]+)\//.exec(x.path); if (m) names[m[1]] = 1; });
       return Promise.all(Object.keys(names).sort().map(function (n) {
-        return Promise.all([blob("boards/" + n + "/status.json"), blob("boards/" + n + "/notes.json"), blob("boards/" + n + "/commands.json"), blob("boards/" + n + "/factory-pin.json"), blob("boards/" + n + "/netkey.json")]).then(function (r) {
+        return Promise.all([blob("boards/" + n + "/status.json"), blob("boards/" + n + "/notes.json"), blob("boards/" + n + "/commands.json"), blob("boards/" + n + "/factory-pin.json"), blob("boards/" + n + "/netkey.json"), blob("boards/" + n + "/login.json")]).then(function (r) {
           var st = {}; try { st = JSON.parse(r[0] || "{}"); } catch (e) { /* a half-written file: treated as no report */ }
           var live = S.live[n];               // read straight from the unit's file a moment ago: the list can lag behind it
           if (live && (when(live.time) || 0) > (when(st.time) || 0)) st = live; else delete S.live[n];
           var cmds = []; try { cmds = (JSON.parse(r[2] || "{}").commands || []).filter(function (c) { return c && c.id && c.cmd; }); } catch (e) { cmds = []; }
           var pin = null; try { pin = JSON.parse(r[3] || "null"); } catch (e) { /* half-written: as if there were none */ }
           var nk = null; try { nk = JSON.parse(r[4] || "null"); } catch (e) { /* as if there were none */ }
-          return { name: n, st: st, netkey: nk, notes: notesDoc(r[1]), cmds: cmds, pin: pin && pin.v === 1 ? pin : null };      // the sealed sticker PIN; v 0: the unit has none any more
+          var lg = null; try { lg = JSON.parse(r[5] || "null"); } catch (e) { /* as if there were none */ }
+          return { name: n, st: st, netkey: nk, login: lg && lg.v === 1 ? lg : null, notes: notesDoc(r[1]), cmds: cmds, pin: pin && pin.v === 1 ? pin : null };      // the sealed sticker PIN; v 0: the unit has none any more
         });
       }));
     }).then(function (boards) { S.boards = boards; });
@@ -421,7 +422,7 @@
   function lock() {
     S.bioPass = ""; S.bioTried = true;        // after a lock Face ID waits for its button
     sessionStorage.removeItem(SESSION);
-    clearTimeout(S.timer); clearTimeout(S.quick); S.live = {}; pinHide(); S.netpw = ""; S.netAsk = null;
+    clearTimeout(S.timer); clearTimeout(S.quick); S.live = {}; pinHide(); loginHide(); S.netpw = ""; S.netAsk = null;
     S.pushTok = ""; S.push = ""; S.releases = null; S.relAt = 0; S.relErr = ""; S.token = ""; S.seed = null; S.key = null; S.tree = []; S.blobs = {}; S.boards = []; S.text = {}; S.wantUnit = "";
     document.getElementById("who").textContent = "";
     document.getElementById("lock").hidden = true;
@@ -944,7 +945,7 @@
           ask(b, "Restart the app", "restart", "", { confirm: "The lighting app stops for a few seconds. Lights hold their last look and what was playing comes back." }),
           ask(b, "Restart the board", "reboot", "", { danger: true, confirm: "The whole unit restarts. Expect it to be away for about a minute. Do not do this during a show." }),
           ask(b, "Report now", "report"))),
-      pinCard(b, true), resetCard(b));
+      pinCard(b, true), loginCard(b), resetCard(b));
   }
   // ---------------------------------------------------------------- the sticker PIN, and factory reset
   // Each unit files its sticker PIN in the private reports repository, encrypted to the owner key, so only the passphrase
@@ -978,6 +979,48 @@
         h("div", { class: "row" }, ask(b, has ? "Reset to the sticker PIN" : "Reset the PIN to 1234", "pin-reset", "", { confirm: has
           ? "The PIN for connecting and the Setup PIN both go back to the one on the unit's sticker. The lights are not touched."
           : "The Setup PIN goes back to 1234, and the panel asks for a new one at the next visit to Setup. The lights are not touched." }))] : null);
+  }
+  // ---------------------------------------------------------------- the unit's login password
+  // The unit makes a new password itself and files it as boards/<serial>/login.json, encrypted to the owner key. It is read
+  // fresh from GitHub on a tap, opened here, and kept in memory for half a minute. It is never stored or put in an address.
+  // It is copied only with the Copy button.
+  function loginHide() { clearTimeout(S.loginTimer); S.loginPw = null; }
+  function loginShow(b) {
+    loginHide();
+    var mine = S.loginPw = { unit: b.name, list: null, err: "" };
+    render();
+    gh("GET", repoPath("boards/" + b.name + "/login.json"), { raw: true }).then(function (t) {
+      return window.openLogin(S.seed, unb64(S.pub), b.name, JSON.parse(t)).then(function (list) { mine.list = list; }, function () {
+        mine.err = "This password could not be opened. The unit may have filed it for a different owner key."; });
+    }, function (e) { mine.err = e.message; }).catch(function () { mine.err = "The filed password could not be read."; }).then(function () {
+      if (S.loginPw !== mine) return;         // locked, hidden or another unit opened meanwhile
+      S.loginTimer = setTimeout(function () { loginHide(); render(); }, PIN_SHOW_S * 1000);
+      render();
+    });
+  }
+  function loginCard(b) {
+    var knows = Number(b.st.service) >= 5, view = (b.st.commands || {}).controls === "view", has = !!b.login, p = S.loginPw && S.loginPw.unit === b.name ? S.loginPw : null;
+    var busy = !!S.flight[b.name + ":password-reset"] || pending(b).some(function (c) { return c.cmd === "password-reset"; });
+    return h("section", { class: "card", id: "logincard" }, h("h2", null, "Login password"),
+      h("p", { class: "sub" }, "For service work on the unit itself" + (has ? ", as " + String(b.login.user) : "") + ". It is not the PIN, and the panel never asks for it."),
+      has ? h("p", { class: "sub", id: "loginat" }, "Filed " + String(b.login.at || "").slice(0, 16) + ".") : h("p", { class: "sub", id: "nologin" }, "No password is filed here for this unit. It may be in the list in BluHour Setup."),
+      p && p.list && p.list.length > 1 ? h("p", { class: "err", id: "logintwo" }, "The last change was cut short. One of these works.") : null,
+      p && p.list ? p.list.map(function (x) {
+        return h("div", { class: "row" }, h("span", { class: "mono loginvalue" }, x.password), h("button", { class: "btn", "data-copy": "login", on: { click: function () {
+          (navigator.clipboard ? navigator.clipboard.writeText(x.password) : Promise.reject()).then(function () { toast("Password copied."); }, function () { toast("Could not copy it. Select the password instead."); });
+        } } }, "Copy"));
+      }) : null,
+      p && p.err ? h("p", { class: "err", id: "loginerr" }, p.err) : null,
+      knows ? null : h("p", { class: "sub", id: "loginold" }, "This unit's service is too old to change it from here. It needs service version 5 or later."),
+      h("div", { class: "row" },
+        !has ? null : p && p.list ? h("button", { class: "btn", id: "loginhide", on: { click: function () { loginHide(); render(); } } }, "Hide")
+          : h("button", { class: "btn", id: "loginshow", disabled: !!(p && !p.err), on: { click: function () { loginShow(b); } } }, "Show password"),
+        h("button", { class: "btn", id: "loginreset", disabled: !knows || view || busy, title: view ? "This unit is set to look-only (REMOTE_CONTROLS=view)" : null, on: { click: function () {
+          confirmBox("New login password for " + b.name + "?", "The unit makes a new password, and the old one stops working. The lights are not touched. Afterwards, use Show password here, and put the new one in BluHour Setup's list.", "Reset password", function () {
+            loginHide();
+            send(b, "password-reset", "", RESET_LIFE_S).then(function () { toast("Password reset sent to " + b.name + ". Waiting for the unit."); }).catch(oops);
+          });
+        } } }, busy ? BUSY["password-reset"] + "…" : "Reset password")));
   }
   // ---------------------------------------------------------------- the unit's network
   // A change is encrypted for that one unit before it leaves this page, because the commands file keeps its history for
@@ -1176,7 +1219,7 @@
   }
 
   // ---------------------------------------------------------------- refresh loop
-  function render() { if (!S.token) return; if (S.pin && (S.view !== "unit" || S.unit !== S.pin.unit)) pinHide(); if (S.view === "unit") unitView(); else fleetView(); }
+  function render() { if (!S.token) return; if (S.pin && (S.view !== "unit" || S.unit !== S.pin.unit)) pinHide(); if (S.loginPw && (S.view !== "unit" || S.unit !== S.loginPw.unit)) loginHide(); if (S.view === "unit") unitView(); else fleetView(); }
   function typing() { var a = document.activeElement; return a && (a.tagName === "INPUT" || a.tagName === "SELECT" || a.tagName === "TEXTAREA") && app.contains(a) && (a.type !== "file" ? a.value : a.files.length); }
   function refresh(manual) {
     loadReleases();
@@ -1224,7 +1267,7 @@
   WIDE.addEventListener("change", function () { if (!typing()) render(); });      // turned on its side; while typing, the next refresh does it
   ["pointerdown", "keydown"].forEach(function (ev) { document.addEventListener(ev, function () { S.lastTouch = Date.now(); }, true); });
   document.getElementById("lock").addEventListener("click", lock);
-  document.addEventListener("visibilitychange", function () { if (document.hidden && S.pin) { pinHide(); render(); } });
+  document.addEventListener("visibilitychange", function () { if (document.hidden && (S.pin || S.loginPw)) { pinHide(); loginHide(); render(); } });
 
   // #unit=BH-0001 opens that unit's notes once the page is unlocked. The part after # never leaves the browser.
   (function () {
