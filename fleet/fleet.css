@@ -158,3 +158,13 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .state.ok::before{background:var(--ok)}.state.warn::before{background:var(--warn)}.state.bad::before{background:var(--bad)}
 .state.bad{color:#FFB4B4}
 #pinvalue{font-size:30px;letter-spacing:.08em;margin:6px 0}
+.loginvalue{font-size:17px;flex:1 1 auto;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+/* Business */
+.ranks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;font-size:14.5px}
+.ranks .line{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.ranks .name{min-width:0;overflow-wrap:anywhere}.ranks b{font-variant-numeric:tabular-nums}
+.cols{display:flex;align-items:stretch;gap:2px;height:150px;border-bottom:1px solid var(--line)}
+.col{flex:1 1 0;min-width:0;padding:0 1px;border:0;border-radius:4px 4px 0 0;background:transparent;display:flex;align-items:flex-end;justify-content:center;cursor:pointer}
+.col i{display:block;width:100%;max-width:34px;border-radius:4px 4px 0 0;background:var(--blue);opacity:.6}
+.col[aria-pressed=true]{background:rgba(63,125,255,.1)}.col[aria-pressed=true] i{opacity:1}
+.colaxis{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-top:-6px}

@@ -30,5 +30,6 @@
     if (bad || !/^\d{6}$/.test(pin)) throw new Error('This PIN was not made for your key.');
     return pin;
   }
+  openPin.x25519 = x25519; openPin.hmac = hmac; openPin.join = join;      /* seal_net.js uses them too */
   root.openPin = openPin; if (typeof module !== 'undefined') module.exports = { openPin, x25519 };
 })(typeof window !== 'undefined' ? window : globalThis);
