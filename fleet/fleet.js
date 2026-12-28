@@ -653,7 +653,7 @@
     return h("nav", { class: "side", id: "side", "aria-label": "Units" },
       h("button", { class: "sideitem home", id: "sidehome", "aria-current": home ? "page" : null, on: { click: function () { S.view = "fleet"; window.scrollTo(0, 0); render(); schedule(); } } },
         h("b", null, "All units"), h("span", { class: "sub" }, S.boards.length + (S.boards.length === 1 ? " unit" : " units"))),
-      h("button", { class: "sideitem home", id: "sidebusiness", "aria-current": S.view === "business" ? "page" : null, on: { click: openBusiness } }, h("b", null, "Business"), h("span", { class: "sub" }, "Website")),
+      h("button", { class: "sideitem home", id: "sidebusiness", "aria-current": S.view === "business" ? "page" : null, on: { click: openBusiness } }, h("b", null, "Business"), h("span", { class: "sub" }, "Visits, news, social")),
       S.boards.map(function (b) {
         var s = stateOf(b.st, latest), a = b.st.app || {}, open = openReports(b).length, build = a.build || (b.st.update || {}).on_disk;
         return h("button", { class: "sideitem", "data-unit": b.name, "aria-current": S.view === "unit" && S.unit === b.name ? "page" : null, on: { click: function () { openUnit(b.name); } } },
