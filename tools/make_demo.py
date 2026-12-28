@@ -28,6 +28,7 @@ if (window.top === window.self) { try {
   document.head.appendChild(st);
   const a = document.createElement('a'); a.className = 'exitdemo'; a.href = '../live-demo.html'; a.textContent = '\u2190 Exit live demo'; document.body.appendChild(a);
 } catch (e) {} }
+GOBOS_READY.then(() => setTimeout(() => { try { renderMain(); } catch (e) {} }, 400));
 window.__demoMic = async function(want){   /* since 1.83 Sound reactive may have started the microphone by itself, so the page says which way it wants it */
   if (micClient.active && !want) { micClient.stop(); if (live.sound) $('#soundBtn').click(); renderMain(); return false; }
   if (!micClient.active) { const ok = await micClient.start(); if (ok === false || !micClient.active) return false; }
@@ -81,6 +82,8 @@ m = re.findall(r" For Govee, check [^']*?\.(?= |')", src)
 if len(m) != 1: sys.exit("could not find the Govee search hint")
 src = src.replace(m[0], "")
 src = patch(src, "No WiZ bulbs or Govee lights answered.", "No smart bulbs answered.")
+# The demo has no gobo files beside it, only the pictures packed into the page: wait for those, then draw the gobo buttons again
+src = patch(src, "async function goboSvg(key){ ", "async function goboSvg(key){ if (!GOBOS.loaded) await GOBOS_READY; ")
 # One hint in Settings is reworded for the public demo
 src, n = re.subn(r"for a small computer such as the \w\\'s own display\.", "for a screen on a small or older computer.", src)
 if n > 1: sys.exit("the small computer hint appears more than once")
