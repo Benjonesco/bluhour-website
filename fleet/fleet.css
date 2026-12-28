@@ -158,3 +158,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .state.ok::before{background:var(--ok)}.state.warn::before{background:var(--warn)}.state.bad::before{background:var(--bad)}
 .state.bad{color:#FFB4B4}
 #pinvalue{font-size:30px;letter-spacing:.08em;margin:6px 0}
+.netrow{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:10px 0}
+.netrow label{flex:1 1 130px;margin:0}
+.netrow label.tick{flex:1 0 100%;display:flex;flex-direction:row;align-items:center;gap:8px;min-height:40px}
+.netrow label.tick input{width:20px;height:20px;margin:0;flex:none;display:inline-block}

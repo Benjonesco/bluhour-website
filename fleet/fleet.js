@@ -9,13 +9,15 @@
   var API = "https://api.github.com";
   var VAULT = "bluhour.units.vault", SESSION = "bluhour.units.session";
   var BUSY = { install: "Installing", restart: "Restarting the app", reboot: "Restarting the board", check: "Checking", undo: "Going back", diag: "Running diagnostics",
-               "show-export": "Exporting", "pin-reset": "Resetting the PIN", "factory-reset": "Resetting the unit", session: "Logging on", logoff: "Logging off", report: "Fetching" };
-  var LOOK = ["session", "logoff", "report", "check", "diag"];
+               "show-export": "Exporting", "pin-reset": "Resetting the PIN", "factory-reset": "Resetting the unit", "net-scan": "Looking", session: "Logging on", logoff: "Logging off", report: "Fetching" };
+  var LOOK = ["session", "logoff", "report", "check", "diag", "net-scan"];
   var ROUNDS = 600000, IDLE_LOCK_MIN = 30, SILENT_H = 3, PIN_SHOW_S = 30;
+  var NET_LIFE_S = 300;                       // the same for a network change
   var RESET_LIFE_S = 300;                     // a factory reset the unit has not picked up in five minutes is void: it must never come as a surprise later
   var S = { token: "", logs: "", src: "", seed: null, key: null, pub: "", login: "", branch: "",
             tree: [], blobs: {}, boards: [], view: "fleet", unit: "", tab: "health", timer: 0, lastTouch: Date.now(),
             ownerKey: null, releases: null, bio: null, bioPass: "", bioTried: false, bioAsked: false, push: "", pushTok: "", pushBusy: false, pushErr: "", relAt: 0, relErr: "", offered: {}, flight: {}, autoUntil: 0, text: {}, busy: {}, archived: {}, live: {}, quick: 0,
+            netpw: "", netAsk: null,            // a Wi-Fi password being typed, and the change last sent, for "Do it anyway": only ever in memory
             pin: null, pinTimer: 0 };           // pin: the one sticker PIN on show, {unit, value} or {unit, err}; only ever in memory
   var TOPICS = { lights: "Lights not responding", color: "Wrong colors or levels", panel: "Screen slow or stuck", connect: "Cannot connect a phone or tablet", sound: "Sound reactive not working", other: "Something else" };
   var app = document.getElementById("app");
@@ -181,13 +183,14 @@
       var names = {};
       S.tree.forEach(function (x) { var m = /^boards\/([^/]+)\//.exec(x.path); if (m) names[m[1]] = 1; });
       return Promise.all(Object.keys(names).sort().map(function (n) {
-        return Promise.all([blob("boards/" + n + "/status.json"), blob("boards/" + n + "/notes.json"), blob("boards/" + n + "/commands.json"), blob("boards/" + n + "/factory-pin.json")]).then(function (r) {
+        return Promise.all([blob("boards/" + n + "/status.json"), blob("boards/" + n + "/notes.json"), blob("boards/" + n + "/commands.json"), blob("boards/" + n + "/factory-pin.json"), blob("boards/" + n + "/netkey.json")]).then(function (r) {
           var st = {}; try { st = JSON.parse(r[0] || "{}"); } catch (e) { /* a half-written file: treated as no report */ }
           var live = S.live[n];               // read straight from the unit's file a moment ago: the list can lag behind it
           if (live && (when(live.time) || 0) > (when(st.time) || 0)) st = live; else delete S.live[n];
           var cmds = []; try { cmds = (JSON.parse(r[2] || "{}").commands || []).filter(function (c) { return c && c.id && c.cmd; }); } catch (e) { cmds = []; }
           var pin = null; try { pin = JSON.parse(r[3] || "null"); } catch (e) { /* half-written: as if there were none */ }
-          return { name: n, st: st, notes: notesDoc(r[1]), cmds: cmds, pin: pin && pin.v === 1 ? pin : null };      // the sealed sticker PIN; v 0: the unit has none any more
+          var nk = null; try { nk = JSON.parse(r[4] || "null"); } catch (e) { /* as if there were none */ }
+          return { name: n, st: st, netkey: nk, notes: notesDoc(r[1]), cmds: cmds, pin: pin && pin.v === 1 ? pin : null };      // the sealed sticker PIN; v 0: the unit has none any more
         });
       }));
     }).then(function (boards) { S.boards = boards; });
@@ -418,7 +421,7 @@
   function lock() {
     S.bioPass = ""; S.bioTried = true;        // after a lock Face ID waits for its button
     sessionStorage.removeItem(SESSION);
-    clearTimeout(S.timer); clearTimeout(S.quick); S.live = {}; pinHide();
+    clearTimeout(S.timer); clearTimeout(S.quick); S.live = {}; pinHide(); S.netpw = ""; S.netAsk = null;
     S.pushTok = ""; S.push = ""; S.releases = null; S.relAt = 0; S.relErr = ""; S.token = ""; S.seed = null; S.key = null; S.tree = []; S.blobs = {}; S.boards = []; S.text = {}; S.wantUnit = "";
     document.getElementById("who").textContent = "";
     document.getElementById("lock").hidden = true;
@@ -698,7 +701,7 @@
 
   // ---------------------------------------------------------------- one unit
   function unitOf(name) { return S.boards.find(function (b) { return b.name === name; }); }
-  function openUnit(name, tab) { S.view = "unit"; S.unit = name; S.tab = tab || "health"; S.autoUntil = 0; window.scrollTo(0, 0); render(); schedule(); }
+  function openUnit(name, tab) { S.netpw = ""; S.netAsk = null; S.view = "unit"; S.unit = name; S.tab = tab || "health"; S.autoUntil = 0; window.scrollTo(0, 0); render(); schedule(); }
   function files(name, dir) {
     var p = "boards/" + name + "/" + dir + "/";
     return S.tree.filter(function (t) { return t.path.indexOf(p) === 0; }).map(function (t) { return t.path.slice(p.length); }).sort().reverse();
@@ -794,14 +797,19 @@
     var nRep = openReports(b).length;
     if (nRep && S.tab !== "notes") head.push(h("div", { class: "banner bad", id: "openbanner" }, (nRep === 1 ? "1 problem report from this unit is open. " : nRep + " problem reports from this unit are open. "),
       h("button", { class: "btn small", on: { click: function () { S.tab = "notes"; render(); var n = document.getElementById("notes"); if (n) n.scrollIntoView(); } } }, "Show")));
-    if (wait.length) head.push(h("div", { class: "banner info", id: "waiting" }, "Waiting for the unit: " + wait.map(function (c) { return c.cmd; }).join(", ") +
+    var trying = (st.network || {}).change;
+    if (trying) head.push(h("div", { class: "banner info", id: "nettrying" }, "The unit is trying a network change (" + trying.what + "). It keeps it once it has checked in over the new setup. If it cannot, it puts the old setting back by itself, by about " +
+      new Date(trying.until * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". It may go quiet until then."));
+    else if (wait.length) head.push(h("div", { class: "banner info", id: "waiting" }, "Waiting for the unit: " + wait.map(function (c) { return c.cmd; }).join(", ") +
       ". A unit that is not logged on looks for commands every " + every(st) + "; a logged on unit, every few seconds."));
     var last = (((st.commands || {}).results) || []).slice(-1)[0];
     var stale = last && !last.ok && last.cmd === "install" && (st.update || {}).restart_needed;      // the build is in place: nothing failed that matters
     if (last && !stale && (S.busy[b.name] || []).some(function (c) { return c.id === last.id; })) {
       var inUse = !last.ok && last.cmd === "factory-reset" && /^in use: /.test(last.msg || "");
-      head.push(h("div", { class: "banner " + (last.ok ? "info" : "bad"), id: "lastresult" }, inUse ? "Not reset. " + last.msg.replace(/^in use: /, "") + " " : (last.ok ? "Done: " : "Did not work: ") + last.cmd + ". " + last.msg,
-        inUse ? h("button", { class: "btn small danger", id: "resetanyway", disabled: resetting(b), on: { click: function () { factoryReset(b, "anyway"); } } }, "Reset anyway") : null));
+      var netUse = !last.ok && last.cmd === "net" && /^in use: /.test(last.msg || ""), again = netUse && S.netAsk && S.netAsk.id === last.id ? S.netAsk : null;
+      head.push(h("div", { class: "banner " + (last.ok ? "info" : "bad"), id: "lastresult" }, inUse || netUse ? (inUse ? "Not reset. " : "Not changed. ") + last.msg.replace(/^in use: /, "") + " " : last.cmd === "net" ? (last.ok ? "Done: " : "Did not work: ") + last.msg : (last.ok ? "Done: " : "Did not work: ") + last.cmd + ". " + last.msg,
+        inUse ? h("button", { class: "btn small danger", id: "resetanyway", disabled: resetting(b), on: { click: function () { factoryReset(b, "anyway"); } } }, "Reset anyway") : null,
+        again ? h("button", { class: "btn small danger", id: "netanyway", disabled: netBusy(b), on: { click: function () { netSend(b, Object.assign({}, again.change, { anyway: true })); } } }, "Do it anyway") : null));
     }
 
     loadReleases();
@@ -825,14 +833,14 @@
     if (until && until.getTime() - Date.now() < 8 * 60000 && Date.now() < S.autoUntil && !document.hidden && !wait.some(function (c) { return c.cmd === "session"; }))
       send(b, "session", "30").catch(oops);
     var nOpen = openReports(b).length;
-    var tabs = [["health", "Health"], ["notes", "Notes" + (nOpen ? " (" + nOpen + " open)" : "")], ["control", "Update and restart"], ["diag", "Diagnostics"], ["logs", "Logs"], ["shows", "Shows"], ["history", "History"]];
+    var tabs = [["health", "Health"], ["notes", "Notes" + (nOpen ? " (" + nOpen + " open)" : "")], ["network", "Network"], ["control", "Update and restart"], ["diag", "Diagnostics"], ["logs", "Logs"], ["shows", "Shows"], ["history", "History"]];
     show(head,
       h("div", { class: "row" }, h("span", { class: "pill ok", id: "loggedon" }, "Logged on" + (until ? " until " + until.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "")),
         h("span", { class: "grow" }), ask(b, "Log off", "logoff", "", {})),
       h("div", { class: "tabs", role: "tablist" }, tabs.map(function (t) {
         return h("button", { role: "tab", "aria-selected": String(S.tab === t[0]), "data-tab": t[0], on: { click: function () { S.tab = t[0]; render(); } } }, t[1]);
       })),
-      { health: healthTab, notes: notesCard, control: controlTab, diag: diagTab, logs: logsTab, shows: showsTab, history: historyCard }[S.tab](b));
+      { health: healthTab, notes: notesCard, control: controlTab, network: networkTab, diag: diagTab, logs: logsTab, shows: showsTab, history: historyCard }[S.tab](b));
   }
   // After a Check for update sent from this browser comes back with a newer build downloaded, offer to install it; after
   // that install comes back, offer the restart that starts it. Each offer is made once.
@@ -970,6 +978,105 @@
         h("div", { class: "row" }, ask(b, has ? "Reset to the sticker PIN" : "Reset the PIN to 1234", "pin-reset", "", { confirm: has
           ? "The PIN for connecting and the Setup PIN both go back to the one on the unit's sticker. The lights are not touched."
           : "The Setup PIN goes back to 1234, and the panel asks for a new one at the next visit to Setup. The lights are not touched." }))] : null);
+  }
+  // ---------------------------------------------------------------- the unit's network
+  // A change is encrypted for that one unit before it leaves this page, because the commands file keeps its history for
+  // ever and a Wi-Fi password may be in it. The unit's key comes from its own report. The first time it is used the owner
+  // signs it, and a unit that later shows another key (reflashed, replaced, or somebody else's) is not used without asking.
+  function netKeyText(b, key) { return utf8("bluhour-netkey-v1\n" + b.name.toUpperCase() + "\n" + key); }
+  function netKey(b) {                        // -> true, or "new" / "changed" when the owner has not signed for the key the unit shows now
+    var key = b.st.network.key, k = b.netkey;
+    if (!k) return Promise.resolve("new");
+    if (k.key !== key) return Promise.resolve("changed");
+    return crypto.subtle.importKey("raw", unb64(S.pub), { name: "Ed25519" }, false, ["verify"]).then(function (pub) {
+      return crypto.subtle.verify({ name: "Ed25519" }, pub, unb64(String(k.sig || "")), netKeyText(b, key));
+    }).then(function (ok) { return ok || "changed"; }, function () { return "changed"; });
+  }
+  function netSign(b) {
+    var key = b.st.network.key;
+    return crypto.subtle.sign({ name: "Ed25519" }, S.key, netKeyText(b, key)).then(function (sig) {
+      var doc = { key: key, sig: b64(sig) };
+      return putFile("boards/" + b.name + "/netkey.json", JSON.stringify(doc, null, 1) + "\n", b.name + ": its network key is trusted").then(function () { b.netkey = doc; });
+    });
+  }
+  function netBusy(b) { return !!S.flight[b.name + ":net"] || !!(b.st.network || {}).change || pending(b).some(function (c) { return c.cmd === "net"; }); }
+  function netSend(b, change) {
+    if (netBusy(b)) return toast("A network change is already on its way to " + b.name + ".");
+    var go = function () {
+      window.sealNet(unb64(b.st.network.key), b.name, change).then(function (arg) { return send(b, "net", arg, NET_LIFE_S); }).then(function (c) {
+        S.netpw = ""; S.netAsk = { id: c.id, change: change };
+        toast("Sent to " + b.name + ". Waiting for the unit."); render();
+      }).catch(oops);
+    };
+    netKey(b).then(function (known) {
+      if (known === true) return go();
+      if (known === "new") return netSign(b).then(go);
+      confirmBox("This unit's key has changed", b.name + " shows another encryption key than before. That is expected after it was reflashed or replaced. If neither happened, cancel: somebody else may be trying to read what you send.", "It was reflashed or replaced", function () { netSign(b).then(go).catch(oops); });
+    }).catch(oops);
+  }
+  var ROLES = { auto: ["Automatic", "Gives out addresses only when nothing else on the cable does."], server: ["Always", "Always gives out addresses. Wrong on a network that has a router."], device: ["Never", "An ordinary device: something else gives out addresses."] };
+  var UNDO = "The unit tries it, and puts the old setting back by itself if it cannot check in within about five minutes.";
+  function netField(b, name, first) {         // what is typed survives the page redrawing itself
+    var key = "net:" + b.name + ":" + name;
+    return { value: S.text[key] === undefined ? first : S.text[key], set: function (v) { S.text[key] = v; }, clear: function () { delete S.text[key]; } };
+  }
+  function networkTab(b) {
+    var n = b.st.network, view = (b.st.commands || {}).controls === "view", outs = (b.st.app || {}).outputs;
+    if (!n) return h("section", { class: "card", id: "netold" }, h("h2", null, "Network"), h("p", null, "This unit's remote service is too old for this. It needs service version 5 or later."));
+    var busy = view || netBusy(b), stuck = busy || !n.can_try, w = n.wired || {}, f = n.wifi || {}, hot = n.hotspot || {}, cards = [];
+    var why = !n.answers ? "The network service on this unit does not answer, or is not installed." : !n.can_try ? "This unit's network service is too old to try a change and undo it by itself, so Wi-Fi and cable changes are off until it is updated." : "";
+    cards.push(h("section", { class: "card" }, h("h2", null, "Now"), why ? h("div", { class: "banner", id: "netwhy" }, why) : null, n.answers ? dl([
+      ["Wi-Fi", f.present === false ? "none on this unit" : f.connected ? f.network + (f.signal != null ? ", signal " + f.signal + "%" : "") : "not connected"], ["Wi-Fi address", f.address],
+      ["Hotspot", hot.active ? "on, as " + hot.name : hot.enabled ? "ready, when no known Wi-Fi is in reach" : "not set up"],
+      ["Cable", w.serving ? "gives out addresses, as " + w.address + (w.devices ? ", to " + w.devices + (w.devices === 1 ? " device" : " devices") : "") : "does not give out addresses"]]) : null,
+      h("p", { class: "sub" }, "Addresses are on the Health tab."), h("div", { class: "row" }, ask(b, "Look again", "net-scan"))));
+    if (n.answers) {
+      var ssid = netField(b, "ssid", ""), err = h("p", { class: "err" });
+      var list = (n.networks || []).filter(function (x) { return !x.inuse; });
+      var name = h("input", { type: "text", id: "netssid", list: "netlist", autocomplete: "off", autocapitalize: "none", spellcheck: "false", value: ssid.value, on: { input: function () { ssid.set(name.value); } } });
+      var pass = h("input", { type: "password", id: "netpass", autocomplete: "new-password", value: S.netpw, on: { input: function () { S.netpw = pass.value; } } });
+      var wifi = function (op) {
+        var s = name.value, p = pass.value;
+        if (!s || utf8(s).length > 32) { err.textContent = "Choose a network, or type its name."; return; }
+        if (p && (p.length < 8 || p.length > 63)) { err.textContent = "A Wi-Fi password is 8 to 63 characters."; return; }
+        var fn = function () { ssid.clear(); netSend(b, { op: op, ssid: s, password: p }); };
+        if (op === "save") return fn();
+        confirmBox("Move " + b.name + " to " + s + "?", UNDO + " Anything that reaches the unit over its present Wi-Fi loses it." + (p ? "" : " No password was typed, so this is for an open network."), "Try it", fn);
+      };
+      cards.push(h("section", { class: "card" }, h("h2", null, "Wi-Fi"),
+        h("label", null, "Network", name), h("datalist", { id: "netlist" }, list.map(function (x) { return h("option", { value: x.ssid }, x.ssid + (x.signal != null ? " (" + x.signal + "%)" : "")); })),
+        h("label", null, "Password", pass), err,
+        h("div", { class: "row" }, h("button", { class: "btn gold", id: "netjoin", disabled: stuck, on: { click: function () { wifi("join"); } } }, "Join now"),
+          h("button", { class: "btn", id: "netsave", disabled: stuck, on: { click: function () { wifi("save"); } } }, "Save for later")),
+        h("p", { class: "sub" }, "Save for later is for a router that is about to be swapped: the unit joins the new network when the present one is gone. The password is encrypted for this unit before it leaves this page."),
+        (n.saved || []).length ? h("ul", { class: "list", id: "netsaved" }, n.saved.map(function (s) {
+          return h("li", null, h("span", null, s, f.network === s ? h("span", { class: "sub" }, " in use") : null), f.network === s ? null : h("button", { class: "btn small quiet", disabled: busy, "data-forget": s, on: { click: function () {
+            confirmBox("Forget " + s + "?", b.name + " will not join it by itself any more.", "Forget", function () { netSend(b, { op: "forget", ssid: s }); });
+          } } }, "Forget"));
+        })) : null));
+      cards.push(h("section", { class: "card", id: "netrole" }, h("h2", null, "Cable"), h("p", { class: "sub" }, "Whether the unit gives out addresses to what is plugged in with it, such as an iPad or an Art-Net node."),
+        Object.keys(ROLES).map(function (r) {
+          return h("div", { class: "row" }, h("button", { class: "btn small" + (w.role === r ? " gold" : ""), "data-role": r, "aria-pressed": String(w.role === r), disabled: stuck, on: { click: function () {
+            if (w.role === r) return;
+            confirmBox("Set the cable to " + ROLES[r][0] + "?", ROLES[r][1] + " " + UNDO + " Art-Net on the cable can stop for a moment.", "Try it", function () { netSend(b, { op: "role", role: r }); });
+          } } }, ROLES[r][0]), h("span", { class: "sub" }, ROLES[r][1]));
+        })));
+    }
+    if (outs && outs.length) cards.push(h("section", { class: "card", id: "netart" }, h("h2", null, "Art-Net"), h("p", { class: "sub" }, "Where each universe is sent. The number is the one set on the node, counted from 0. This takes effect at once and is not undone by itself."),
+      outs.map(function (u) {
+        var a = u.artnet || {}, on = netField(b, "on" + u.id, !!a.on), ip = netField(b, "ip" + u.id, a.target || ""), no = netField(b, "no" + u.id, String(a.universe == null ? "" : a.universe)), bad = h("p", { class: "err" });
+        var tick = h("input", { type: "checkbox", checked: on.value, on: { change: function () { on.set(tick.checked); } } });
+        var addr = h("input", { type: "text", inputmode: "decimal", autocomplete: "off", value: ip.value, on: { input: function () { ip.set(addr.value); } } });
+        var num = h("input", { type: "text", inputmode: "numeric", autocomplete: "off", value: no.value, on: { input: function () { no.set(num.value); } } });
+        return h("div", { "data-universe": String(u.id) }, h("div", { class: "netrow" }, h("label", { class: "tick" }, tick, u.name), h("label", null, "Address", addr), h("label", null, "Universe", num),
+          h("button", { class: "btn small", disabled: busy, on: { click: function () {
+            var t = addr.value.trim(), v = num.value.trim();
+            if (!/^(\d{1,3})(\.\d{1,3}){3}$/.test(t) || t.split(".").some(function (x) { return +x > 255; }) || !/^\d{1,5}$/.test(v) || +v > 32767) { bad.textContent = "That address or universe number is not valid."; return; }
+            var change = { op: "artnet", id: u.id, on: tick.checked, target: t, universe: +v };
+            confirmBox("Change Art-Net of " + u.name + "?", change.on ? "It is sent to " + t + ", universe " + v + "." : "It is no longer sent on the network.", "Change", function () { on.clear(); ip.clear(); no.clear(); netSend(b, change); });
+          } } }, "Set")), bad);
+      })));
+    return h("div", { class: "grid" }, cards);
   }
   function resetting(b) { return !!S.flight[b.name + ":factory-reset"] || pending(b).some(function (c) { return c.cmd === "factory-reset"; }); }
   function factoryReset(b, arg) {
