@@ -69,6 +69,9 @@ After a new demo build, also raise `DEMO_V` in `js/site.js` and the `?v=` on the
 holds no data and no secrets: after sign-in it reads a private repository straight from the browser, and it
 talks to api.github.com and nothing else. Its setup is described with the unit software, not here.
 
+`fleet/business.js` is its Business view. It shows `business/website.json` from the private reports repository, written
+there by the "Website numbers" job from Cloudflare's visitor counts. The Cloudflare key is a secret of that repository.
+
 ## u/ (the code on every unit's label)
 
 `u/index.html` is the page behind the QR code on the back of each unit, `bluhourdmx.com/u/?BH-0001`. That address
