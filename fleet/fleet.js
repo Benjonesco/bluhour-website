@@ -999,7 +999,7 @@
     });
   }
   function loginCard(b) {
-    var knows = Number(b.st.service) >= 5, view = (b.st.commands || {}).controls === "view", has = !!b.login, p = S.loginPw && S.loginPw.unit === b.name ? S.loginPw : null;
+    var knows = !!(b.st.commands || {}).login, view = (b.st.commands || {}).controls === "view", has = !!b.login, p = S.loginPw && S.loginPw.unit === b.name ? S.loginPw : null;
     var busy = !!S.flight[b.name + ":password-reset"] || pending(b).some(function (c) { return c.cmd === "password-reset"; });
     return h("section", { class: "card", id: "logincard" }, h("h2", null, "Login password"),
       h("p", { class: "sub" }, "For service work on the unit itself" + (has ? ", as " + String(b.login.user) : "") + ". It is not the PIN, and the panel never asks for it."),
@@ -1011,7 +1011,7 @@
         } } }, "Copy"));
       }) : null,
       p && p.err ? h("p", { class: "err", id: "loginerr" }, p.err) : null,
-      knows ? null : h("p", { class: "sub", id: "loginold" }, "This unit's service is too old to change it from here. It needs service version 5 or later."),
+      knows ? null : h("p", { class: "sub", id: "loginold" }, "This unit's service is too old to change it from here. It needs service version 3.1, or 5 and later."),
       h("div", { class: "row" },
         !has ? null : p && p.list ? h("button", { class: "btn", id: "loginhide", on: { click: function () { loginHide(); render(); } } }, "Hide")
           : h("button", { class: "btn", id: "loginshow", disabled: !!(p && !p.err), on: { click: function () { loginShow(b); } } }, "Show password"),
