@@ -157,3 +157,4 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .state::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--muted)}
 .state.ok::before{background:var(--ok)}.state.warn::before{background:var(--warn)}.state.bad::before{background:var(--bad)}
 .state.bad{color:#FFB4B4}
+.loginvalue{font-size:17px;flex:1 1 auto;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
