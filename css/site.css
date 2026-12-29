@@ -441,3 +441,8 @@ main>.news:first-child{border-top:0}
 .guide-body .fine{font-size:13.5px;color:var(--muted)}
 
 .btn-row{display:flex;flex-wrap:wrap;gap:10px}
+.hero-app{margin:0;color:#C3D1E6;font-size:16px}
+.hero-app b{display:inline-block;margin-right:6px;padding:2px 9px;border-radius:999px;background:var(--gold);color:#1A1203;font-size:13px}
+.hero-app a{color:var(--gold)}
+#app{scroll-margin-top:96px}
+.faq a{color:var(--gold)}
