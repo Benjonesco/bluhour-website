@@ -446,3 +446,7 @@ main>.news:first-child{border-top:0}
 .hero-app a{color:var(--gold)}
 #app{scroll-margin-top:96px}
 .faq a{color:var(--gold)}
+.card h2{font-size:28px;letter-spacing:-.02em;line-height:1.12}
+.card .fine,.dl-fine{font-size:13.5px;color:var(--muted)}
+.dl-fine{margin:18px 0 clamp(40px,5vw,64px)}
+.card .soon{display:inline-block;margin-left:8px;padding:5px 9px;border-radius:999px;background:var(--gold);color:#1A1203}
