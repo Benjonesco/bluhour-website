@@ -395,6 +395,8 @@
   }
   function bioWhy(why) {                       // the app's reason when Face ID cannot be used, in words
     var n = bioName();
+    if (onPC()) return { cancelled: n + " was cancelled.", notEnrolled: "Set it up in Windows Settings, Accounts, Sign-in options.",
+      lockedOut: n + " is locked. Sign in to Windows with your password or PIN, then try again.", timeout: n + " was not answered in time." }[why] || "";
     return { denied: n + " is turned off for BluHour Fleet. Turn it on in Settings, BluHour Fleet, " + n + ".",
       notEnrolled: n + " is not set up on this " + dev() + ". Set it up in Settings, then unlock here by typing once.",
       lockedOut: n + " is locked after too many tries. Unlock the " + dev() + " with its passcode, then try again." }[why] || "";
