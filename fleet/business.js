@@ -1,12 +1,14 @@
-/* BluHour units page: the Business view: website visits, newsletter subscribers, and how the social posts did.
+/* BluHour units page: the Business view: website visits, newsletter subscribers, how the social posts did, and
+   App Store downloads.
 
    It shows business/website.json, newsletter.json and social.json from the private reports repository, which the
-   "Business numbers" job there writes a few times a day. Units can write to that repository too, so nothing in them is trusted: numbers are checked,
+   "Business numbers" job there writes a few times a day, and appstore.json from the branch business-numbers of the
+   source repository, which the "App Store numbers" job there writes. Units can write to those repositories too, so nothing in them is trusted: numbers are checked,
    and words only ever reach the page as text. No customer names, emails or sales belong in those files. */
 window.BluHourBusiness = (function () {
   "use strict";
   var SHOWN = 14, STALE_H = 15, POSTS = 10;
-  var TABS = [["website", "Website"], ["newsletter", "Newsletter"], ["social", "Social"]], open = "website";
+  var TABS = [["website", "Website"], ["newsletter", "Newsletter"], ["social", "Social"], ["appstore", "App Store"]], open = "website";
   var picked = "";                             // the day tapped in the chart: kept while the page redraws itself
 
   function num(v) { v = Number(v); return isFinite(v) && v > 0 ? Math.round(v) : 0; }
@@ -44,6 +46,25 @@ window.BluHourBusiness = (function () {
       return { at: new Date(String(p.at)), service: String(p.service || ""), text: String(p.text || "").slice(0, 200), counted: "views" in p, views: num(p.views), likes: num(p.reactions), comments: num(p.comments), shares: num(p.shares), follows: num(p.follows) };
     }).sort(function (a, b) { return b.at - a.at; }) };
   }
+  function readStore(text) {
+    var d = null; try { d = JSON.parse(text || ""); } catch (e) { d = null; }
+    if (!d || d.v !== 1 || !Array.isArray(d.days)) return null;
+    var at = new Date(String(d.updated)), got = {}, days = [], isDay = function (s) { return /^\d{4}-\d\d-\d\d$/.test(s) && !isNaN(new Date(s)); };
+    if (isNaN(at) || !isDay(d.since)) return null;
+    d.days.slice(-100).forEach(function (x) { if (x && isDay(x.date)) got[x.date] = { date: x.date, downloads: num(x.downloads), again: num(x.again), countries: counts(x.countries), devices: counts(x.devices) }; });
+    var names = Object.keys(got).sort(), last = names[names.length - 1];
+    // Apple sends nothing for a day without downloads, so a day missing between two reported ones is a zero.
+    for (var t = names.length ? Date.parse(last) - 34 * 864e5 : Infinity; names.length && t <= Date.parse(last); t += 864e5) {
+      var k = new Date(t).toISOString().slice(0, 10);
+      if (k >= d.since) days.push(got[k] || { date: k, downloads: 0, again: 0, countries: {}, devices: {} });
+    }
+    return { updated: at, since: d.since, total: num(d.total), again: num(d.again), days: days };
+  }
+  function counts(o) {                         // {name: downloads}, in the shape top() adds up
+    var r = {};
+    if (o && typeof o === "object" && !Array.isArray(o)) Object.keys(o).slice(0, 300).forEach(function (k) { r["$" + k] = [num(o[k]), 0]; });
+    return r;
+  }
   function dayName(s, long) {                  // the day as counted, whatever time zone this device is in
     return new Date(s + "T12:00:00Z").toLocaleDateString([], long ? { timeZone: "UTC", weekday: "long", month: "short", day: "numeric" } : { timeZone: "UTC", month: "short", day: "numeric" });
   }
@@ -79,14 +100,16 @@ window.BluHourBusiness = (function () {
       return h("button", { role: "tab", "data-tab": t[0], "aria-selected": t[0] === open ? "true" : "false", on: { click: function () { open = t[0]; view(ctx); } } }, t[1]);
     }));
     var tab = open;
-    Promise.all(TABS.map(function (t) { return ctx.blob("business/" + t[0] + ".json"); })).then(function (text) {
+    Promise.all(TABS.map(function (t) {
+      return t[0] !== "appstore" ? ctx.blob("business/" + t[0] + ".json") : tab === "appstore" ? ctx.srcFile("appstore.json", "business-numbers") : null;
+    })).then(function (text) {
       if (!ctx.current() || tab !== open) return;
-      var web = read(text[0]), news = readNews(text[1]), soc = readSocial(text[2]);
-      var n = { website: 0, newsletter: 1, social: 2 }[open], d = [web, news, soc][n];
+      var web = read(text[0]), news = readNews(text[1]), soc = readSocial(text[2]), store = readStore(text[3]);
+      var n = { website: 0, newsletter: 1, social: 2, appstore: 3 }[open], d = [web, news, soc, store][n];
       ctx.show(back, head, tabs, !d ? h("section", { class: "card", id: "nonumbers" }, h("h2", null, TABS[n][1]),
-          h("p", null, text[n] ? "These numbers could not be read. The next update should replace them." : "No numbers here yet. They appear after the first run of the Business numbers job."))
+          h("p", null, text[n] ? "These numbers could not be read. The next update should replace them." : "No numbers here yet. They appear after the first run of the job that collects them."))
         : [Date.now() - d.updated.getTime() > STALE_H * 3600000 ? h("div", { class: "banner", id: "stale" }, "These numbers are from " + ctx.ago(d.updated) + ". The job that collects them may have stopped.") : null,
-          n === 0 ? website(ctx, web) : n === 1 ? newsletter(ctx, news) : social(ctx, soc, web)]);
+          n === 0 ? website(ctx, web) : n === 1 ? newsletter(ctx, news) : n === 2 ? social(ctx, soc, web) : appstore(ctx, store)]);
     }).catch(ctx.oops);
   }
   function title(ctx, words, d) {
@@ -131,6 +154,28 @@ window.BluHourBusiness = (function () {
       h("p", { class: "sub" }, "Buffer refreshes post numbers about once a day, so a new post can take a day to show any. Website visits count only when Instagram or Facebook passes on where the visitor came from.")];
   }
 
+  function appstore(ctx, d) {
+    var h = ctx.h, note = h("p", { class: "sub" }, "Counted by Apple, by Apple's days. New downloads are first downloads of the BluHour app by an Apple account. Updates, TestFlight and the Fleet app aren't counted.");
+    if (!d.days.length) {
+      var long = Date.now() - Date.parse(d.since) > 8 * 864e5;
+      return [title(ctx, "App Store", d), h("section", { class: "card", id: "waiting" }, h("h2", null, "Nothing from Apple yet"),
+        h("p", null, "The app is in the App Store, but Apple hasn't reported any downloads. It reports each day's downloads the next day, usually by 11 AM Eastern, and the first report can take longer. They will show here by themselves."),
+        long ? h("p", { id: "toolong" }, "It has been more than a week. Compare with Trends in App Store Connect: if downloads show there, something is wrong here.") : null), note];
+    }
+    var last = d.days[d.days.length - 1], week = d.days.slice(-7), before = d.days.slice(-14, -7), n = total(week, "downloads");
+    var quiet = Date.now() - Date.parse(last.date) > 4 * 864e5;
+    return [
+      title(ctx, "App Store", d),
+      h("div", { class: "tiles" }, tile(ctx, "a-week", n, "new downloads, 7 days to " + dayName(last.date)), tile(ctx, "a-day", last.downloads, "on " + dayName(last.date) + ", the newest day"), tile(ctx, "a-total", d.total, "since " + dayName(d.since))),
+      quiet ? h("p", { class: "sub", id: "quiet" }, "Apple's newest report is for " + dayName(last.date) + ". Either nobody has downloaded the app since then, or Apple is late.") : null,
+      before.length === 7 ? h("p", { class: "sub", id: "a-before" }, "The 7 days before: " + many(total(before, "downloads"), "new download") + ".") : null,
+      chart(ctx, d.days.slice(-SHOWN), "downloads", "Downloads a day", function (x) { return many(x.downloads, "new download") + (x.again ? ", " + x.again.toLocaleString() + " by people who had it before" : ""); }),
+      h("div", { class: "grid" },
+        list(ctx, "Countries, last 7 days", merge(top(week, "countries", 0), country), "a-countries", "No downloads in these 7 days."),
+        list(ctx, "Devices, last 7 days", merge(top(week, "devices", 0), function (x) { return x === "Desktop" ? "Mac" : x || "Unknown"; }), "a-devices", "No downloads in these 7 days.")),
+      note];
+  }
+
   function website(ctx, d) {
     var h = ctx.h, today = d.days[d.days.length - 1], week = d.days.slice(-7), before = d.days.slice(-14, -7), shown = d.days.slice(-SHOWN);
     var partial = !d.since || !before.length || before.length < 7 || d.since >= before[0].date;     // the first day counted was only an evening
@@ -139,7 +184,7 @@ window.BluHourBusiness = (function () {
       h("div", { class: "tiles" }, tile(ctx, "w-visits", total(week, "visits"), "visits"), tile(ctx, "w-views", total(week, "views"), "page views"), tile(ctx, "w-today", today.visits, "visits on " + dayName(today.date))),
       h("p", { class: "sub", id: "before" }, partial ? "Counting began " + (d.since ? dayName(d.since) : "recently") + ", so there is no full week before this to compare with yet."
         : "The 7 days before: " + many(total(before, "visits"), "visit") + ", " + many(total(before, "views"), "page view") + ". The last day here isn't over yet."),
-      chart(ctx, shown),
+      chart(ctx, shown, "visits", "Visits a day", function (x) { return many(x.visits, "visit") + ", " + many(x.views, "page view"); }),
       h("div", { class: "grid" },
         list(ctx, "Top pages, by views", merge(top(week, "pages", 1), pageName), "pages", "No page views in these 7 days."),
         list(ctx, "Where visits came from", merge(top(week, "referrers", 0), site), "referrers", "No visits in these 7 days."),
@@ -149,24 +194,24 @@ window.BluHourBusiness = (function () {
     ];
   }
 
-  function chart(ctx, days) {                  // visits a day: tap, point at or tab to a day to read it
-    var h = ctx.h, max = Math.max.apply(null, days.map(function (d) { return d.visits; }).concat(1));
+  function chart(ctx, days, key, name, words) {      // one number a day: tap, point at or tab to a day to read it
+    var h = ctx.h, max = Math.max.apply(null, days.map(function (d) { return d[key]; }).concat(1));
     var say = h("p", { class: "sub", id: "dayread", role: "status" }), cols = [];
     if (!days.some(function (d) { return d.date === picked; })) picked = days[days.length - 1].date;
     function pick(date) {
       picked = date;
       days.forEach(function (d, i) {
         cols[i].setAttribute("aria-pressed", d.date === date ? "true" : "false");
-        if (d.date === date) say.textContent = dayName(d.date, true) + ": " + many(d.visits, "visit") + ", " + many(d.views, "page view");
+        if (d.date === date) say.textContent = dayName(d.date, true) + ": " + words(d);
       });
     }
     days.forEach(function (d) {
       var fill = h("i"), go = function () { pick(d.date); };
-      fill.style.height = d.visits ? Math.max(3, d.visits / max * 100) + "%" : "0";
-      cols.push(h("button", { class: "col", "data-day": d.date, "aria-label": dayName(d.date, true) + ", " + many(d.visits, "visit"), on: { click: go, mouseenter: go, focus: go } }, fill));
+      fill.style.height = d[key] ? Math.max(3, d[key] / max * 100) + "%" : "0";
+      cols.push(h("button", { class: "col", "data-day": d.date, "aria-label": dayName(d.date, true) + ", " + words(d), on: { click: go, mouseenter: go, focus: go } }, fill));
     });
     pick(picked);
-    return h("section", { class: "card", id: "visitchart" }, h("div", { class: "row" }, h("h2", null, "Visits a day"), h("span", { class: "grow" }), h("span", { class: "sub" }, "most in a day: " + max.toLocaleString())),
+    return h("section", { class: "card", id: key + "chart" }, h("div", { class: "row" }, h("h2", null, name), h("span", { class: "grow" }), h("span", { class: "sub" }, "most in a day: " + max.toLocaleString())),
       h("div", { class: "cols" }, cols),
       h("div", { class: "colaxis" }, h("span", null, dayName(days[0].date)), days.length > 1 ? h("span", null, dayName(days[days.length - 1].date)) : null), say);
   }
