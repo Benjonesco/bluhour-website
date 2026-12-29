@@ -234,3 +234,4 @@ input[type=date]{font:15px/1.3 inherit;color:var(--text);background:var(--night)
   .split .kpis{grid-template-columns:repeat(4,1fr)}
 }
 @media (pointer:coarse){.seg button{min-height:44px}}
+@media (hover:none){tr.unit:hover td,.list li.unit:hover{background:transparent}}
