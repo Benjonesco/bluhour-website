@@ -1,0 +1,175 @@
+/* BluHour units page: the Business view: website visits, newsletter subscribers, and how the social posts did.
+
+   It shows business/website.json, newsletter.json and social.json from the private reports repository, which the
+   "Business numbers" job there writes a few times a day. Units can write to that repository too, so nothing in them is trusted: numbers are checked,
+   and words only ever reach the page as text. No customer names, emails or sales belong in those files. */
+window.BluHourBusiness = (function () {
+  "use strict";
+  var SHOWN = 14, STALE_H = 15, POSTS = 10;
+  var TABS = [["website", "Website"], ["newsletter", "Newsletter"], ["social", "Social"]], open = "website";
+  var picked = "";                             // the day tapped in the chart: kept while the page redraws itself
+
+  function num(v) { v = Number(v); return isFinite(v) && v > 0 ? Math.round(v) : 0; }
+  function many(n, one) { return n.toLocaleString() + " " + one + (n === 1 ? "" : "s"); }
+  function groups(o) {                         // {name: [visits, views]}
+    var r = {};
+    if (o && typeof o === "object" && !Array.isArray(o)) Object.keys(o).slice(0, 500).forEach(function (k) {
+      if (Array.isArray(o[k])) r["$" + k] = [num(o[k][0]), num(o[k][1])];
+    });
+    return r;
+  }
+  function read(text) {
+    var d = null; try { d = JSON.parse(text || ""); } catch (e) { d = null; }
+    if (!d || d.v !== 1 || !Array.isArray(d.days)) return null;
+    var at = new Date(String(d.updated));
+    var days = d.days.filter(function (x) { return x && /^\d{4}-\d\d-\d\d$/.test(x.date); }).slice(-60).map(function (x) {
+      return { date: x.date, visits: num(x.visits), views: num(x.views), pages: groups(x.pages), referrers: groups(x.referrers), countries: groups(x.countries), devices: groups(x.devices) };
+    }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+    if (!days.length || isNaN(at)) return null;
+    return { updated: at, since: /^\d{4}-\d\d-\d\d$/.test(d.since) ? d.since : "", days: days };
+  }
+  function readNews(text) {
+    var d = null; try { d = JSON.parse(text || ""); } catch (e) { d = null; }
+    if (!d || d.v !== 1 || !Array.isArray(d.days)) return null;
+    var at = new Date(String(d.updated)), t = d.topics && typeof d.topics === "object" && !Array.isArray(d.topics) ? d.topics : {};
+    if (isNaN(at)) return null;
+    return { updated: at, total: num(d.total), topics: Object.keys(t).slice(0, 20).map(function (k) { return [k, num(t[k])]; }), days: d.days.slice(-60).map(function (x) { return num(x && x.new); }) };
+  }
+  function readSocial(text) {
+    var d = null; try { d = JSON.parse(text || ""); } catch (e) { d = null; }
+    if (!d || d.v !== 1 || !Array.isArray(d.posts)) return null;
+    var at = new Date(String(d.updated));
+    if (isNaN(at)) return null;
+    return { updated: at, posts: d.posts.slice(0, 100).filter(function (p) { return p && !isNaN(new Date(String(p.at))); }).map(function (p) {
+      return { at: new Date(String(p.at)), service: String(p.service || ""), text: String(p.text || "").slice(0, 200), counted: "views" in p, views: num(p.views), likes: num(p.reactions), comments: num(p.comments), shares: num(p.shares), follows: num(p.follows) };
+    }).sort(function (a, b) { return b.at - a.at; }) };
+  }
+  function dayName(s, long) {                  // the day as counted, whatever time zone this device is in
+    return new Date(s + "T12:00:00Z").toLocaleDateString([], long ? { timeZone: "UTC", weekday: "long", month: "short", day: "numeric" } : { timeZone: "UTC", month: "short", day: "numeric" });
+  }
+  function total(days, k) { return days.reduce(function (n, d) { return n + d[k]; }, 0); }
+  function top(days, kind, which) {            // [[name, count]], most first. which: 0 visits, 1 page views
+    var sum = {};
+    days.forEach(function (d) { Object.keys(d[kind]).forEach(function (k) { sum[k] = (sum[k] || 0) + d[kind][k][which]; }); });
+    return Object.keys(sum).filter(function (k) { return sum[k]; }).map(function (k) { return [k.slice(1), sum[k]]; })
+      .sort(function (a, b) { return b[1] - a[1] || (a[0] < b[0] ? -1 : 1); });
+  }
+  var PAGES = { "/": "Home", "/index": "Home", "/features": "What it does", "/live-demo": "Live demo", "/demo/": "Live demo, full screen", "/demo/index": "Live demo, full screen", "/blubuilder": "BluBuilder",
+                "/getting-started": "Getting started", "/support": "Support", "/contact": "Contact", "/subscribe": "Newsletter signup", "/privacy": "Privacy" };
+  function pageName(p) { p = p.replace(/\.html$/, ""); return Object.prototype.hasOwnProperty.call(PAGES, p) ? PAGES[p] : p; }      // each page answers with and without .html
+  function site(r) {                           // "l.instagram.com" and "www.instagram.com" are both Instagram
+    var m = /(?:^|\.)(instagram|facebook|google|bing|youtube|linkedin)\.com$/.exec(r);
+    return m ? { instagram: "Instagram", facebook: "Facebook", google: "Google", bing: "Bing", youtube: "YouTube", linkedin: "LinkedIn" }[m[1]] : r || "Direct, or not said";
+  }
+  function country(c) {
+    if (!/^[A-Z]{2}$/.test(c)) return c || "Unknown";
+    try { return new Intl.DisplayNames(["en"], { type: "region" }).of(c) || c; } catch (e) { return c; }
+  }
+  function merge(list, name) {                 // two addresses for one page are one line
+    var at = {}, out = [];
+    list.forEach(function (x) { var n = name(x[0]); if (at["$" + n]) at["$" + n][1] += x[1]; else out.push(at["$" + n] = [n, x[1]]); });
+    return out.sort(function (a, b) { return b[1] - a[1]; });
+  }
+
+  function view(ctx) {
+    var h = ctx.h;
+    var head = h("div", { class: "row" }, h("h1", null, "Business"), h("span", { class: "grow" }), h("button", { class: "btn small quiet", on: { click: ctx.refresh } }, "Refresh"));
+    var back = h("div", { class: "row" }, h("button", { class: "btn small quiet", id: "back", on: { click: ctx.back } }, "← All units"));
+    var tabs = h("div", { class: "tabs", role: "tablist", id: "biztabs" }, TABS.map(function (t) {
+      return h("button", { role: "tab", "data-tab": t[0], "aria-selected": t[0] === open ? "true" : "false", on: { click: function () { open = t[0]; view(ctx); } } }, t[1]);
+    }));
+    var tab = open;
+    Promise.all(TABS.map(function (t) { return ctx.blob("business/" + t[0] + ".json"); })).then(function (text) {
+      if (!ctx.current() || tab !== open) return;
+      var web = read(text[0]), news = readNews(text[1]), soc = readSocial(text[2]);
+      var n = { website: 0, newsletter: 1, social: 2 }[open], d = [web, news, soc][n];
+      ctx.show(back, head, tabs, !d ? h("section", { class: "card", id: "nonumbers" }, h("h2", null, TABS[n][1]),
+          h("p", null, text[n] ? "These numbers could not be read. The next update should replace them." : "No numbers here yet. They appear after the first run of the Business numbers job."))
+        : [Date.now() - d.updated.getTime() > STALE_H * 3600000 ? h("div", { class: "banner", id: "stale" }, "These numbers are from " + ctx.ago(d.updated) + ". The job that collects them may have stopped.") : null,
+          n === 0 ? website(ctx, web) : n === 1 ? newsletter(ctx, news) : social(ctx, soc, web)]);
+    }).catch(ctx.oops);
+  }
+  function title(ctx, words, d) {
+    var h = ctx.h;
+    return h("div", { class: "row" }, h("h2", null, words), h("span", { class: "grow" }), h("span", { class: "sub", id: "updated" }, "Updated " + ctx.ago(d.updated)));
+  }
+  function tile(ctx, id, n, words) { return ctx.h("div", { class: "tile" }, ctx.h("b", { id: id }, n.toLocaleString()), ctx.h("span", null, words)); }
+  function list(ctx, title, rows, id, none) {
+    var h = ctx.h, max = rows.reduce(function (m, r) { return Math.max(m, r[1]); }, 1);
+    return h("section", { class: "card" }, h("h2", null, title), rows.length ? h("ul", { class: "ranks", id: id }, rows.slice(0, 8).map(function (r) {
+      return h("li", null, h("span", { class: "line" }, h("span", { class: "name" }, r[0]), h("b", null, r[1].toLocaleString())), h("div", { class: "bar" }, h("i", { width: (r[1] ? Math.max(2, Math.round(r[1] / max * 100)) : 0) + "%" })));
+    })) : h("p", { class: "sub" }, none));
+  }
+
+  function newsletter(ctx, d) {
+    var h = ctx.h, weeks = [0, 1, 2, 3].map(function (n) { return d.days.slice(d.days.length - 7 * (n + 1), d.days.length - 7 * n).reduce(function (a, b) { return a + b; }, 0); });
+    return [title(ctx, "Newsletter", d),
+      h("div", { class: "tiles" }, tile(ctx, "n-total", d.total, d.total === 1 ? "subscriber" : "subscribers"), tile(ctx, "n-new", weeks[0], "new in the last 7 days"), tile(ctx, "n-before", weeks[1], "new in the 7 before")),
+      h("div", { class: "grid" },
+        list(ctx, "New subscribers", [["Last 7 days", weeks[0]], ["1 to 2 weeks ago", weeks[1]], ["2 to 3 weeks ago", weeks[2]], ["3 to 4 weeks ago", weeks[3]]], "newweeks", ""),
+        list(ctx, "What they signed up for", d.topics, "topics", "No topics yet.")),
+      h("p", { class: "sub" }, "People who confirmed and haven't unsubscribed. One person can pick more than one topic. Your own test signups count too. Names and addresses stay in Brevo.")];
+  }
+
+  function social(ctx, d, web) {
+    var h = ctx.h, NAMES = { instagram: "Instagram", facebook: "Facebook" }, from = Date.now() - 7 * 86400000;
+    var visits = web ? merge(top(web.days.slice(-7), "referrers", 0), site) : null;
+    function card(service) {
+      var mine = d.posts.filter(function (p) { return p.service === service && p.at.getTime() >= from; }), hit = (visits || []).filter(function (v) { return v[0] === NAMES[service]; })[0];
+      function sum(k) { return mine.reduce(function (n, p) { return n + p[k]; }, 0); }
+      function fact(k, v) { return [h("dt", null, k), h("dd", null, h("b", null, v.toLocaleString()))]; }
+      return h("section", { class: "card", id: "s-" + service }, h("h2", null, NAMES[service]),
+        h("dl", null, fact("Posts", mine.length), fact("Views", sum("views")), fact("Likes", sum("likes")), fact("Comments", sum("comments")), fact("Shares", sum("shares")),
+          service === "instagram" ? fact("New followers from them", sum("follows")) : null, visits ? fact("Visits to the website", hit ? hit[1] : 0) : null));
+    }
+    return [title(ctx, "Social, last 7 days", d),
+      h("div", { class: "grid" }, card("instagram"), card("facebook")),
+      h("section", { class: "card" }, h("h2", null, "Latest posts"), d.posts.length ? h("ul", { class: "ranks", id: "posts" }, d.posts.slice(0, POSTS).map(function (p) {
+        return h("li", null, h("div", { class: "sub" }, (NAMES[p.service] || p.service) + ", " + p.at.toLocaleDateString([], { month: "short", day: "numeric" })), h("div", { class: "name" }, p.text || "Picture without words"),
+          h("div", { class: "sub" }, p.counted ? [many(p.views, "view"), many(p.likes, "like"), many(p.comments, "comment"), many(p.shares, "share")].join(" · ") : "Not counted yet"));
+      })) : h("p", { class: "sub" }, "Nothing posted yet.")),
+      h("p", { class: "sub" }, "Buffer refreshes post numbers about once a day, so a new post can take a day to show any. Website visits count only when Instagram or Facebook passes on where the visitor came from.")];
+  }
+
+  function website(ctx, d) {
+    var h = ctx.h, today = d.days[d.days.length - 1], week = d.days.slice(-7), before = d.days.slice(-14, -7), shown = d.days.slice(-SHOWN);
+    var partial = !d.since || !before.length || before.length < 7 || d.since >= before[0].date;     // the first day counted was only an evening
+    return [
+      title(ctx, "Website, last 7 days", d),
+      h("div", { class: "tiles" }, tile(ctx, "w-visits", total(week, "visits"), "visits"), tile(ctx, "w-views", total(week, "views"), "page views"), tile(ctx, "w-today", today.visits, "visits on " + dayName(today.date))),
+      h("p", { class: "sub", id: "before" }, partial ? "Counting began " + (d.since ? dayName(d.since) : "recently") + ", so there is no full week before this to compare with yet."
+        : "The 7 days before: " + many(total(before, "visits"), "visit") + ", " + many(total(before, "views"), "page view") + ". The last day here isn't over yet."),
+      chart(ctx, shown),
+      h("div", { class: "grid" },
+        list(ctx, "Top pages, by views", merge(top(week, "pages", 1), pageName), "pages", "No page views in these 7 days."),
+        list(ctx, "Where visits came from", merge(top(week, "referrers", 0), site), "referrers", "No visits in these 7 days."),
+        list(ctx, "Countries", merge(top(week, "countries", 0), country), "countries", "No visits in these 7 days."),
+        list(ctx, "Devices", merge(top(week, "devices", 0), function (x) { return x ? x.charAt(0).toUpperCase() + x.slice(1) : "Unknown"; }), "devices", "No visits in these 7 days.")),
+      h("p", { class: "sub" }, "Counted by Cloudflare, in Eastern time. Browsers that block counters aren't included, and your own visits may be.")
+    ];
+  }
+
+  function chart(ctx, days) {                  // visits a day: tap, point at or tab to a day to read it
+    var h = ctx.h, max = Math.max.apply(null, days.map(function (d) { return d.visits; }).concat(1));
+    var say = h("p", { class: "sub", id: "dayread", role: "status" }), cols = [];
+    if (!days.some(function (d) { return d.date === picked; })) picked = days[days.length - 1].date;
+    function pick(date) {
+      picked = date;
+      days.forEach(function (d, i) {
+        cols[i].setAttribute("aria-pressed", d.date === date ? "true" : "false");
+        if (d.date === date) say.textContent = dayName(d.date, true) + ": " + many(d.visits, "visit") + ", " + many(d.views, "page view");
+      });
+    }
+    days.forEach(function (d) {
+      var fill = h("i"), go = function () { pick(d.date); };
+      fill.style.height = d.visits ? Math.max(3, d.visits / max * 100) + "%" : "0";
+      cols.push(h("button", { class: "col", "data-day": d.date, "aria-label": dayName(d.date, true) + ", " + many(d.visits, "visit"), on: { click: go, mouseenter: go, focus: go } }, fill));
+    });
+    pick(picked);
+    return h("section", { class: "card", id: "visitchart" }, h("div", { class: "row" }, h("h2", null, "Visits a day"), h("span", { class: "grow" }), h("span", { class: "sub" }, "most in a day: " + max.toLocaleString())),
+      h("div", { class: "cols" }, cols),
+      h("div", { class: "colaxis" }, h("span", null, dayName(days[0].date)), days.length > 1 ? h("span", null, dayName(days[days.length - 1].date)) : null), say);
+  }
+
+  return { view: view };
+})();
