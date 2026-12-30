@@ -455,3 +455,18 @@ main>.news:first-child{border-top:0}
 @media (max-width:380px){.nav-links{gap:10px}}
 @media (max-width:350px){.nav-links{gap:9px}}
 @media (max-width:560px){.nav-links .wide-only{display:none}.nav-links .slim-only{display:inline}.demo-word{display:inline-block}.demo-word::first-letter{text-transform:uppercase}}
+
+/* the real unit */
+.unit-in{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:clamp(28px,5vw,72px);align-items:center}
+.unit-in img,.buy-shot{display:block;width:100%;height:auto;border-radius:20px}
+.unit-copy{display:flex;flex-direction:column;gap:18px;align-items:flex-start}
+.unit-copy h2{font-size:clamp(32px,4.2vw,54px);letter-spacing:-.035em;line-height:1.04}
+.unit-copy p:not(.eyebrow):not(.btn-row){color:#C3D1E6;font-size:18px;max-width:46ch}
+.guide-body .unit-shot{max-width:560px}
+@media (max-width:820px){.unit-in{grid-template-columns:minmax(0,1fr)}}
+.contact-in.buy-in{max-width:1120px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,420px);column-gap:clamp(28px,5vw,72px);align-content:center}
+.buy-in>*{grid-column:1}
+.buy-in .buy-shot{grid-column:2;grid-row:1/6;align-self:center}
+.buy-in .contact-list{grid-column:1/-1}
+@media (max-width:820px){.contact-in.buy-in{display:flex}.buy-shot{max-width:420px}}
+.unit-copy .eyebrow,.buy-in .eyebrow{color:var(--gold);font-size:12.5px}
