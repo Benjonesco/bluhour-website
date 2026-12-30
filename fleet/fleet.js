@@ -416,6 +416,22 @@
     confirmBox("Use " + n + " next time?", "Open this page with " + n + " in place of typing the passphrase. " + bioKept() + " Typing it always still works.",
       "Use " + n, bioSave, "Not now");
   }
+  // The saved passphrase, for an owner who has forgotten it. The app asks for Face ID and gives it to this page, which keeps it
+  // in memory for half a minute: gone on leaving the page or the screen, on locking and on opening a unit. No Copy button, on
+  // purpose: iPhone and iPad share what is copied with other devices.
+  function passHide() { clearTimeout(S.passTimer); S.passShown = ""; S.passAsk = 0; }
+  function passShow() {
+    passHide();
+    var mine = S.passAsk = Date.now() + Math.random();
+    bio({ op: "get" }).then(function (r) {
+      if (S.passAsk !== mine || !S.token) return;
+      if (document.hidden) throw new Error("not on screen");
+      if (!r.passphrase) throw new Error("nothing saved");
+      S.passShown = String(r.passphrase);
+      S.passTimer = setTimeout(function () { passHide(); render(); }, PIN_SHOW_S * 1000);
+      render();
+    }).catch(function () { if (S.passAsk === mine) toast("The passphrase was not shown. Try again, and confirm with " + bioName() + "."); });
+  }
   function bioCard() {
     if (!S.bioAsked) {                         // the page was reopened already unlocked: ask once whether Face ID is in use
       S.bioAsked = true;
@@ -428,13 +444,20 @@
       h("div", { class: "row" }, h("button", { class: "btn gold", id: "biosave", on: { click: bioSave } }, "Use " + n + " next time"), h("button", { class: "btn quiet", id: "biolater", on: { click: function () { S.bioPass = ""; render(); } } }, "Not now")));
     if (S.bio.saved) return h("section", { class: "card", id: "biocard" }, h("h2", null, n),
       h("div", { class: "row" }, h("span", null, n + " unlocks this page on this " + dev() + "."), h("span", { class: "grow" }),
-        h("button", { class: "btn small quiet", id: "biostop", on: { click: function () { bioForget().then(function () { toast(onPC() ? "The passphrase has been removed from this PC." : "The passphrase has been removed from this " + dev() + "'s keychain."); render(); }); } } }, "Stop using " + n)));
+        h("button", { class: "btn small", id: "passshow", on: { click: function () { if (S.passShown) { passHide(); render(); } else passShow(); } } }, S.passShown ? "Hide passphrase" : "Show passphrase"),
+        h("button", { class: "btn small quiet", id: "biostop", on: { click: function () {
+          confirmBox("Stop using " + n + "?", "The saved passphrase is removed from this " + dev() + ". Be sure you know it: it cannot be recovered, and your units' key is made from it.", "Stop using " + n, function () {
+            passHide(); bioForget().then(function () { toast(onPC() ? "The passphrase has been removed from this PC." : "The passphrase has been removed from this " + dev() + "'s keychain."); render(); });
+          });
+        } } }, "Stop using " + n)),
+      S.passShown ? h("p", { class: "mono loginvalue", id: "passvalue" }, S.passShown) : null,
+      S.passShown ? h("p", { class: "sub" }, "Hidden again after " + PIN_SHOW_S + " seconds. Capitals and spaces count. Keep it in a password manager: your units' key is made from it.") : null);
     return null;
   }
   function lock() {
     S.bioPass = ""; S.bioTried = true;        // after a lock Face ID waits for its button
     sessionStorage.removeItem(SESSION);
-    clearTimeout(S.timer); clearTimeout(S.quick); S.live = {}; loginHide();
+    clearTimeout(S.timer); clearTimeout(S.quick); S.live = {}; loginHide(); passHide();
     S.pushTok = ""; S.push = ""; S.releases = null; S.relAt = 0; S.relErr = ""; S.token = ""; S.seed = null; S.key = null; S.tree = []; S.blobs = {}; S.boards = []; S.text = {}; S.wantUnit = "";
     S.extra = {}; window.BluHourUptime.lock(); window.BluHourService.lock(); window.BluHourBusiness.lock();      // nothing that was on the screen is kept
     document.body.classList.remove("tabbed"); setTag("");
@@ -1164,7 +1187,7 @@
   }
 
   // ---------------------------------------------------------------- refresh loop
-  function render() { if (!S.token) return; if (S.loginPw && (S.view !== "unit" || S.unit !== S.loginPw.unit)) loginHide(); setTag(); if (S.view === "unit") unitView(); else if (S.view === "business") businessView(); else if (S.view === "settings") settingsView(); else fleetView(); }
+  function render() { if (!S.token) return; if (S.passShown && S.view !== "settings") passHide(); if (S.loginPw && (S.view !== "unit" || S.unit !== S.loginPw.unit)) loginHide(); setTag(); if (S.view === "unit") unitView(); else if (S.view === "business") businessView(); else if (S.view === "settings") settingsView(); else fleetView(); }
   function typing() { var a = document.activeElement; return a && (a.tagName === "INPUT" || a.tagName === "SELECT" || a.tagName === "TEXTAREA") && app.contains(a) && (a.type !== "file" ? a.value : a.files.length); }
   function refresh(manual) {
     loadReleases();
@@ -1211,7 +1234,7 @@
   }
   WIDE.addEventListener("change", function () { if (!typing()) render(); });      // turned on its side; while typing, the next refresh does it
   ["pointerdown", "keydown"].forEach(function (ev) { document.addEventListener(ev, function () { S.lastTouch = Date.now(); }, true); });
-  document.addEventListener("visibilitychange", function () { if (document.hidden && S.loginPw) { loginHide(); render(); } });
+  document.addEventListener("visibilitychange", function () { if (document.hidden && (S.loginPw || S.passShown)) { loginHide(); passHide(); render(); } });
   document.getElementById("lock").addEventListener("click", lock);
 
   // #unit=BH-0001 opens that unit's notes once the page is unlocked. The part after # never leaves the browser.
