@@ -239,3 +239,7 @@ input[type=date]{font:15px/1.3 inherit;color:var(--text);background:var(--night)
 /* a unit that was well when last heard, and has not been heard since: gray, not green */
 .pill.old::before,.state.old::before{background:var(--muted)}
 .banner p{margin:0}.banner p + .row{margin-top:10px}
+/* the Connection card: what is checked on the left, how it is on the right */
+.checks li{display:grid;grid-template-columns:minmax(110px,30%) 1fr;gap:4px 12px;align-items:start}
+.checks li>span:last-child{text-align:left;overflow-wrap:anywhere}
+summary{cursor:pointer;color:var(--muted);font-size:13.5px}
