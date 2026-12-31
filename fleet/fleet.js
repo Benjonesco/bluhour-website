@@ -9,14 +9,14 @@
   "use strict";
   var API = "https://api.github.com";
   var VAULT = "bluhour.units.vault", SESSION = "bluhour.units.session";
-  var BUSY = { install: "Installing", restart: "Restarting the app", reboot: "Restarting the board", check: "Checking", undo: "Going back", diag: "Running diagnostics",
+  var BUSY = { channel: "Changing", "service-update": "Updating the service", install: "Installing", restart: "Restarting the app", reboot: "Restarting the board", check: "Checking", undo: "Going back", diag: "Running diagnostics",
                "show-export": "Exporting", "password-reset": "Making a new password", session: "Logging on", logoff: "Logging off", report: "Fetching" };
-  var LABEL = { install: "Install", restart: "Restart the app", reboot: "Restart the board", check: "Check for update", undo: "Go back a build", diag: "Run diagnostics",
+  var LABEL = { channel: "Change which updates it gets", "service-update": "Update the remote service", install: "Install", restart: "Restart the app", reboot: "Restart the board", check: "Check for update", undo: "Go back a build", diag: "Run diagnostics",
                 "show-export": "Export the show", "show-load": "Send the show", "password-reset": "Reset password", session: "Log on", logoff: "Log off", report: "Report now" };
   var LOOK = ["session", "logoff", "report", "check", "diag"];
   var ROUNDS = 600000, IDLE_LOCK_MIN = 30, PIN_SHOW_S = 30;
   // How old a report may be. A logged-on unit reports every two minutes and any other about once an hour.
-  var FRESH_S = 300, MISSED_S = 5400, ANSWER_S = 45, SLOW_S = 150, SLOW = ["check", "install", "undo", "diag", "show-export", "show-load", "password-reset", "restart", "reboot"];
+  var FRESH_S = 300, MISSED_S = 5400, ANSWER_S = 45, SLOW_S = 150, SLOW = ["check", "install", "undo", "diag", "show-export", "show-load", "password-reset", "restart", "reboot", "service-update"];
   var RESET_LIFE_S = 300;                     // a password reset the unit has not picked up in five minutes is void: it must never come as a surprise later
   var S = { token: "", logs: "", src: "", seed: null, key: null, pub: "", login: "", branch: "",
             tree: [], blobs: {}, boards: [], view: "fleet", unit: "", tab: "health", timer: 0, lastTouch: Date.now(),
@@ -466,7 +466,7 @@
     S.bioPass = ""; S.bioTried = true;        // after a lock Face ID waits for its button
     sessionStorage.removeItem(SESSION);
     clearTimeout(S.timer); clearTimeout(S.quick); S.live = {}; loginHide(); passHide();
-    S.pushTok = ""; S.push = ""; S.releases = null; S.relAt = 0; S.relErr = ""; S.token = ""; S.seed = null; S.key = null; S.tree = []; S.blobs = {}; S.boards = []; S.text = {}; S.wantUnit = "";
+    S.pushTok = ""; S.push = ""; S.releases = null; S.svc = null; S.svcAt = 0; S.relAt = 0; S.relErr = ""; S.token = ""; S.seed = null; S.key = null; S.tree = []; S.blobs = {}; S.boards = []; S.text = {}; S.wantUnit = "";
     S.extra = {}; window.BluHourUptime.lock(); window.BluHourService.lock(); window.BluHourBusiness.lock();      // nothing that was on the screen is kept
     document.body.classList.remove("tabbed"); setTag("");
     document.getElementById("who").textContent = "";
@@ -611,9 +611,11 @@
     var a = (r.assets || []).filter(function (x) { return /^BluHour-app-v[0-9][0-9.]*\.zip$/i.test(x.name || ""); })[0];
     return a ? ver(a.name).join(".") : "";
   }
+  function forBeta(r) { return /^channel: beta\s*$/m.test(r.body || ""); }      // the line "Send build to venues" writes when a build goes to beta
   function released(st) {                      // the build this unit would fetch: the latest release, or on a test unit the newest pre-release too
     var rels = (S.releases || []).filter(function (r) { return !r.draft && zipBuild(r); });
     if (st.channel === "test") return rels.map(zipBuild).sort(verCmp).pop() || "";
+    if (st.channel === "beta") return rels.filter(function (r) { return !r.prerelease || forBeta(r); }).map(zipBuild).sort(verCmp).pop() || "";
     rels = rels.filter(function (r) { return !r.prerelease; });
     return rels.length ? zipBuild(rels[0]) : "";
   }
@@ -868,7 +870,7 @@
     if (!S.releases) return h("section", { class: "card" }, h("h2", null, "Releases"), h("p", { class: "sub" }, "Loading…"));
     return h("section", { class: "card" }, h("h2", null, "Releases"),
       S.releases.length ? h("ul", { class: "list" }, S.releases.slice(0, 5).map(function (r) {
-        return h("li", null, h("span", null, r.name || r.tag_name || "", r.draft ? " (draft)" : ""), h("span", { class: "sub" }, r.published_at ? ago(new Date(r.published_at)) : ""));
+        return h("li", null, h("span", null, r.name || r.tag_name || "", h("span", { class: "sub" }, r.draft ? " draft" : !zipBuild(r) ? "" : !r.prerelease ? " all venues" : forBeta(r) ? " beta" : " test only")), h("span", { class: "sub" }, r.published_at ? ago(new Date(r.published_at)) : ""));
       })) : h("p", { class: "sub" }, "None yet."));
   }
 
@@ -1159,7 +1161,52 @@
           ask(b, "Restart the app", "restart", "", { confirm: "The lighting app stops for a few seconds. Lights hold their last look and what was playing comes back." }),
           ask(b, "Restart the board", "reboot", "", { danger: true, confirm: "The whole unit restarts. Expect it to be away for about a minute. Do not do this during a show." }),
           ask(b, "Report now", "report"))),
-      loginCard(b));
+      channelCard(b), serviceCard(b), loginCard(b));
+  }
+  var CHANNELS = [["test", "Test", "Every build, as soon as it is made. For your bench unit."], ["beta", "Beta", "Builds you have sent to beta, before the venues get them."], ["stable", "Venues", "Only builds you have sent to all venues."]];
+  function able(b, what) { return ((b.st.commands || {}).can || []).indexOf(what) >= 0; }
+  function channelCard(b) {
+    var now = b.st.channel || "", cur = CHANNELS.filter(function (c) { return c[0] === now; })[0], can = able(b, "channel"), view = (b.st.commands || {}).controls === "view";
+    var busy = S.flight[b.name + ":channel"] || pending(b).some(function (c) { return c.cmd === "channel"; });
+    return h("section", { class: "card", id: "channel" }, h("h2", null, "Which updates it gets"),
+      h("p", null, cur ? h("b", null, cur[1]) : "This unit does not say.", cur ? ". " + cur[2] : ""),
+      can ? h("div", { class: "row" }, CHANNELS.filter(function (c) { return c[0] !== now; }).map(function (c) {
+        return h("button", { class: "btn", "data-channel": c[0], disabled: !!busy || view, on: { click: function () {
+          confirmBox("Put " + b.name + " on " + c[1] + "?", c[2] + " The build it has now stays. Nothing is installed by this.", "Put on " + c[1], function () {
+            send(b, "channel", c[0]).then(function () { toast("Sent to " + b.name + ". Waiting for the unit."); }).catch(oops);
+          });
+        } } }, "Put on " + c[1]);
+      })) : h("p", { class: "sub" }, "To change this from here the unit needs remote service 3.4."));
+  }
+  function loadService() {                     // the newest remote service in the source repository, read at most every ten minutes
+    if (!S.src || Date.now() - (S.svcAt || 0) < 600000) return;
+    S.svcAt = Date.now();
+    srcFile("board/remote/bluhour-remote.py", "main").then(function (t) {
+      var m = /^VERSION = "([0-9.]+)"/m.exec(t || "");
+      S.svc = m && t.indexOf('"trial-check"') > 0 ? { text: t, ver: m[1] } : null;      // only one that can be taken back by itself
+      if (S.svc && S.token && !typing() && document.getElementById("modal").hidden) render();
+    }).catch(function () { S.svc = null; });
+  }
+  function serviceCard(b) {
+    loadService();
+    var st = b.st, t = st.service_update || {}, svc = S.svc, can = able(b, "service-update"), n = svc && can && verCmp(st.service, svc.ver) < 0 ? svc.ver : "", view = (st.commands || {}).controls === "view";
+    var busy = t.state === "trying" || S.flight[b.name + ":service-update"] || pending(b).some(function (c) { return c.cmd === "service-update"; });
+    return h("section", { class: "card", id: "service" }, h("h2", null, "Remote service"),
+      h("p", null, "Version " + (st.service || "?") + (n ? ". Version " + n + " is ready." : can && svc ? ", the newest." : ".")),
+      t.state === "failed" ? h("div", { class: "banner bad" }, "Version " + t.version + " did not report within ten minutes, so the unit went back to " + st.service + " by itself.") : null,
+      t.state === "trying" ? h("div", { class: "banner info" }, "Version " + t.version + " is being tried. If it does not report within ten minutes the earlier one comes back.") : null,
+      can ? null : h("p", { class: "sub" }, "This is the part that talks to Fleet. From version 3.4 it can be updated from here; before that it takes a computer connected to the unit."),
+      n ? h("div", { class: "row" }, h("button", { class: "btn gold", id: "serviceupdate", disabled: !!busy || view, on: { click: function () {
+        confirmBox("Update the remote service on " + b.name + "?", "Version " + n + " replaces " + st.service + ". The lights and the panel are not touched. If the new one does not report within ten minutes, the unit goes back by itself.", "Update", function () {
+          var data = utf8(svc.text);
+          crypto.subtle.digest("SHA-256", data).then(function (dg) {
+            var name = hex(dg), path = repoPath("boards/" + b.name + "/load/" + name + ".py");
+            return gh("GET", path, { missing: null }).then(function (cur) {
+              return cur ? null : gh("PUT", path, { body: { message: b.name + ": remote service " + n, content: b64(data), branch: S.branch } });
+            }).then(function () { return send(b, "service-update", name); });
+          }).then(function () { toast("Sent to " + b.name + ". Waiting for the unit."); }).catch(oops);
+        });
+      } } }, busy ? "Updating…" : "Update to " + n)) : null);
   }
   // ---------------------------------------------------------------- the unit's login password
   // The unit makes a new password itself and files it as boards/<serial>/login.json, encrypted to the owner key. It is read
