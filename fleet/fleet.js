@@ -10,19 +10,19 @@
   var API = "https://api.github.com";
   var VAULT = "bluhour.units.vault", SESSION = "bluhour.units.session";
   var BUSY = { channel: "Changing", "service-update": "Updating the service", install: "Installing", restart: "Restarting the app", reboot: "Restarting the board", check: "Checking", undo: "Going back", diag: "Running diagnostics",
-               "show-export": "Exporting", "password-reset": "Making a new password", "pin-reset": "Resetting the PIN", "factory-reset": "Resetting the unit", net: "Changing the network", "net-scan": "Looking", session: "Logging on", logoff: "Logging off", report: "Fetching" };
+               "show-export": "Exporting", "password-reset": "Making a new password", "pin-reset": "Resetting the PIN", "factory-reset": "Resetting the unit", net: "Changing the network", "net-scan": "Looking", lights: "Checking the lights", session: "Logging on", logoff: "Logging off", report: "Fetching" };
   var LABEL = { channel: "Change which updates it gets", "service-update": "Update the remote service", install: "Install", restart: "Restart the app", reboot: "Restart the board", check: "Check for update", undo: "Go back a build", diag: "Run diagnostics",
-                "show-export": "Export the show", "show-load": "Send the show", "password-reset": "Reset password", "pin-reset": "Reset the PIN", "factory-reset": "Factory reset", net: "Change the network", "net-scan": "Look for Wi-Fi networks", session: "Log on", logoff: "Log off", report: "Report now" };
-  var LOOK = ["session", "logoff", "report", "check", "diag", "net-scan"];
+                "show-export": "Export the show", "show-load": "Send the show", "password-reset": "Reset password", "pin-reset": "Reset the PIN", "factory-reset": "Factory reset", net: "Change the network", "net-scan": "Look for Wi-Fi networks", lights: "Check the lights", session: "Log on", logoff: "Log off", report: "Report now" };
+  var LOOK = ["session", "logoff", "report", "check", "diag", "net-scan", "lights"];
   var ROUNDS = 600000, IDLE_LOCK_MIN = 30, PIN_SHOW_S = 30;
   // How old a report may be. A logged-on unit reports every two minutes and any other about once an hour.
-  var FRESH_S = 300, MISSED_S = 5400, ANSWER_S = 45, SLOW_S = 150, SLOW = ["check", "install", "undo", "diag", "show-export", "show-load", "password-reset", "restart", "reboot", "service-update", "pin-reset", "factory-reset", "net", "net-scan"];
+  var FRESH_S = 300, MISSED_S = 5400, ANSWER_S = 45, SLOW_S = 150, SLOW = ["check", "install", "undo", "diag", "show-export", "show-load", "password-reset", "restart", "reboot", "service-update", "pin-reset", "factory-reset", "net", "net-scan", "lights"];
   var NET_LIFE_S = 300;                       // the same for a network change
   var RESET_LIFE_S = 300;                     // a factory reset or a password reset the unit has not picked up in five minutes is void: it must never come as a surprise later
   var S = { token: "", logs: "", src: "", seed: null, key: null, pub: "", login: "", branch: "",
             tree: [], blobs: {}, boards: [], view: "fleet", unit: "", tab: "health", timer: 0, lastTouch: Date.now(),
             ownerKey: null, releases: null, bio: null, bioPass: "", bioTried: false, bioAsked: false, push: "", pushTok: "", pushBusy: false, pushErr: "", relAt: 0, relErr: "", offered: {}, flight: {}, autoUntil: 0, text: {}, busy: {}, archived: {}, live: {}, quick: 0,
-            off: {}, gone: {}, askedAt: {}, line: {},
+            off: {}, gone: {}, askedAt: {}, line: {}, lit: {},
             netpw: "", netAsk: null,            // a Wi-Fi password being typed, and the change last sent, for "Do it anyway": only ever in memory
             pin: null, pinTimer: 0 };   // off: logged off from here, whatever the unit says; gone: unanswered requests put away; askedAt: the report that was newest when a unit was last asked for a fresh one
   var TOPICS = { lights: "Lights not responding", color: "Wrong colors or levels", panel: "Screen slow or stuck", connect: "Cannot connect a phone or tablet", sound: "Sound reactive not working", other: "Something else" };
@@ -474,7 +474,7 @@
     window.BluHourLive.stop();
     S.bioPass = ""; S.bioTried = true;        // after a lock Face ID waits for its button
     sessionStorage.removeItem(SESSION);
-    clearTimeout(S.timer); clearTimeout(S.quick); S.live = {}; pinHide(); loginHide(); passHide(); S.netpw = ""; S.netAsk = null;
+    clearTimeout(S.timer); clearTimeout(S.quick); S.live = {}; pinHide(); loginHide(); passHide(); S.netpw = ""; S.netAsk = null; S.lit = {};
     S.pushTok = ""; S.push = ""; S.releases = null; S.svc = null; S.svcAt = 0; S.relAt = 0; S.relErr = ""; S.token = ""; S.seed = null; S.key = null; S.tree = []; S.blobs = {}; S.boards = []; S.text = {}; S.wantUnit = "";
     S.extra = {}; window.BluHourUptime.lock(); window.BluHourService.lock(); window.BluHourBusiness.lock();      // nothing that was on the screen is kept
     document.body.classList.remove("tabbed"); setTag("");
@@ -1150,10 +1150,60 @@
     return h("div", { id: "engineload" }, parts.join(" · "), h("div", { class: "bar" + (pct > 100 ? " bad" : pct > 80 ? " warn" : "") }, h("i", { width: Math.min(100, pct) + "%" })),
       warn.length ? h("div", { class: "err" }, warn.join("; ")) : null);
   }
+  // ---------------------------------------------------------------- why are the lights dark?
+  // A unit with remote service 5.2 looks for itself and says it per universe. An older one is asked for a report, and this
+  // page compares it with the one before: less exact, but it needs nothing new on the unit.
+  function lightsAsk(b) {
+    if (able(b, "lights")) return send(b, "lights", "");
+    var a = b.st.app || {}, mark = { time: b.st.time, packets: ((a.info || {}).artnet || {}).packets, errors: ((a.info || {}).artnet || {}).errors, up: (a.info || {}).uptime_s, asked: Date.now() };
+    if (S.flight[b.name + ":report"] || pending(b).some(function (c) { return c.cmd === "report"; })) { S.lit[b.name] = mark; render(); return Promise.resolve(); }      // one is on its way already: that one will do
+    return send(b, "report", "").then(function (c) { S.lit[b.name] = mark; render(); return c; });
+  }
+  function lightsFrom(b, was) {
+    var st = b.st, a = st.app || {}, i = a.info || {}, t = a.timing || {}, art = i.artnet || {}, out = [], own = (st.addresses || []).map(function (x) { return String(x.addr); });
+    var say = function (id, state, title, text, tip) { out.push({ id: id, state: state, title: title, text: text, tip: tip || "" }); };
+    if (!a.answering) say("engine", "bad", "Lighting app", "The lighting app is not answering", "Restart the app.");
+    else {
+      say("engine", i.link || i.mcu === false ? "warn" : t.fps != null && t.fps < 20 ? "warn" : "ok", "Lighting app", i.link || (i.mcu === false ? "Running, but the unit's own DMX plug does not answer" : "Running" + (t.fps != null ? ", " + t.fps + " frames a second" : "")));
+      if (a.lights != null) say("show", a.lights ? "ok" : "bad", "Show", a.lights ? a.lights + " lights" : "There are no lights in the show", a.lights ? "" : "Import the show again.");
+      if (a.lights && a.lights_on != null) say("lit", a.lights_on ? "ok" : "warn", "Playing", a.lights_on ? a.lights_on + " of " + a.lights + " lights are on" : "Every light is off in the show", a.lights_on ? "" : "Blackout is on, the master is down, or nothing is playing. Look at the panel.");
+      var outs = (a.outputs || []).filter(function (u) { return (u.artnet || {}).on; }), to = [], again = i.uptime_s != null && was.up != null && i.uptime_s < was.up;
+      outs.forEach(function (u) { if (to.indexOf(u.artnet.target) < 0) to.push(u.artnet.target); });
+      if (outs.length) {
+        var where = to.join(", "), secs = when(st.time) && when(was.time) ? (when(st.time) - when(was.time)) / 1000 : 0, n = art.packets != null && was.packets != null && !again && secs > 0 ? art.packets - was.packets : null;
+        if (to.some(function (x) { return /^2\./.test(x); }) && !own.some(function (x) { return /^2\./.test(x); })) say("sending", "bad", "Sending", "To " + where + ", but the unit has no address on the lights' network", "Check the cable to the lights' switch, and that no other router is on it.");
+        else if (n === null) say("sending", "unknown", "Sending", "Set to send to " + where + ". Whether it does could not be measured this time", "Check once more.");
+        else if (n <= 0) say("sending", "bad", "Sending", "Nothing is going out to " + where, "Restart the app.");
+        else say("sending", "ok", "Sending", "To " + where + ", about " + Math.max(1, Math.round(n / secs)) + " packets a second", "This unit's remote service cannot say whether the nodes answer. That needs version 5.2. If lights stay dark, check each node's power, cable and universe number.");
+      }
+      if (i.send_errors) say("errors", "warn", "DMX plug", i.send_errors + " errors since the app started" + (i.last_send_error ? " (" + i.last_send_error + ")" : ""));
+      if (was.errors != null && art.errors > was.errors) say("errors2", "warn", "Network", "The network refused " + (art.errors - was.errors) + " packets" + (art.last_error ? ": " + art.last_error : ""), "Usually the cable, or the unit's address.");
+    }
+    return out;
+  }
+  function lightsCard(b) {
+    var mine = able(b, "lights"), was = S.lit[b.name], got = null, at = "";
+    if (mine && b.st.lights_check) { got = b.st.lights_check.items || []; at = b.st.lights_check.time; }
+    else if (!mine && was && b.st.time !== was.time) { got = was.got || (was.got = lightsFrom(b, was)); at = was.at || (was.at = b.st.time); }
+    var coming = pending(b).some(function (c) { return c.cmd === (mine ? "lights" : "report"); }) || S.flight[b.name + (mine ? ":lights" : ":report")];
+    var wait = coming && (mine || (was && b.st.time === was.time));
+    var wrong = (got || []).filter(function (x) { return x.state === "bad" || x.state === "warn"; }).length;
+    return h("section", { class: "card", id: "lightscheck" }, h("h2", null, "Are the lights getting their signal?"),
+      h("p", { class: "sub" }, "Follows the signal from the show to the lights and says where it stops. Nothing is changed and no light is touched."),
+      h("div", { class: "row" }, h("button", { class: "btn gold", id: "checklights", disabled: !!wait, on: { click: function () { lightsAsk(b).catch(oops); } } }, wait ? "Checking…" : got ? "Check again" : "Check the lights"),
+        got && when(at) ? h("span", { class: "sub" }, "Checked " + ago(when(at))) : null),
+      got ? h("p", null, h("span", { class: "state " + (wrong ? "bad" : "ok") }, wrong ? (wrong === 1 ? "1 thing to look at" : wrong + " things to look at") : "Nothing wrong found on the unit's side")) : null,
+      got ? h("ul", { class: "list checks" }, got.map(function (x) {
+        return h("li", null, h("span", null, h("span", { class: "state " + ({ ok: "ok", warn: "warn", bad: "bad" }[x.state] || "") }, String(x.title || x.id))),
+          h("span", null, String(x.text || ""), x.tip ? h("div", { class: "sub" }, String(x.tip)) : null,
+            x.state === "bad" && x.id === "engine" && !(b.st.app || {}).answering ? h("div", { class: "row" }, ask(b, "Restart the app", "restart", "", { confirm: "The lighting app stops for a few seconds. Lights hold their last look and what was playing comes back." })) : null,
+            x.state === "bad" && x.id === "addresses" ? h("div", { class: "row" }, h("button", { class: "btn small", on: { click: function () { S.tab = "network"; render(); } } }, "Open Network")) : null));
+      })) : null);
+  }
   function healthTab(b) {
     var st = b.st, a = st.app || {}, i = a.info || {}, t = a.timing || {}, y = st.system || {}, hw = st.hardware || {}, d = y.disk || {}, ip = st.remote_login;
     var scheme = i.tls ? "https" : "http";
-    return h("div", { class: "grid" },
+    return h("div", { class: "grid" }, lightsCard(b),
       h("section", { class: "card" }, h("h2", null, "Lighting"), dl([
         ["Build", a.build], ["App", a.answering ? "answering, up " + span(i.uptime_s) : "NOT ANSWERING"], ["Lights patched", a.lights],
         ["DMX", i.link ? i.link : (i.mcu === false ? "DMX chip not answering" : "connected")], ["DMX chip", i.mcu_uptime != null ? "up " + span(i.mcu_uptime) + ", restarted " + (i.mcu_restarts || 0) + " times" : null],
