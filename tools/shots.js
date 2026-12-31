@@ -63,7 +63,17 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
   await p.evaluate(() => { const e = [...document.querySelectorAll('.recipes .tile')].find(b => b.textContent.trim().startsWith('Opening fan')); if (e) e.click(); }); await sleep(1200); await pick('[data-lab=move]'); await sleep(2500); await part('lab-move');
   await pick('[data-lab=back]'); await pick('.dlgchoice:nth-child(2)');
   if (await p.evaluate(() => [...document.querySelectorAll('.dlgchoice')].some(e => e.offsetParent !== null))) throw new Error('Lab: a question is still open over the panel');
-  await tap('Sequences'); await sleep(800); await part('lab-sequences'); await tap('Schedule'); await sleep(1200); await part('lab-schedule');
+  await tap('Sequences'); await sleep(800); await part('lab-sequences'); await tap('Schedule'); await sleep(1200);
+  /* scrolled at the size the picture is taken at, because the panel goes back to the top when its size changes */
+  const from = async (n, t) => { await p.setViewport({ width: 1280, height: 800, deviceScaleFactor: 2.5 }); await sleep(900);
+    const ok = await p.evaluate(t => { const h = [...document.querySelectorAll('#main *')].find(e => e.offsetParent && !e.children.length && e.textContent.trim().toLowerCase() === t); if (!h) return false;
+      let m = h.parentElement; while (m && !(m.scrollHeight > m.clientHeight + 20 && /auto|scroll/.test(getComputedStyle(m).overflowY))) m = m.parentElement;
+      if (m) m.scrollTop += h.getBoundingClientRect().top - 116; return !!m; }, t); if (!ok) console.log('could not scroll to ' + t); await sleep(600);
+    await p.screenshot({ path: path.join(out, n + '.webp'), type: 'webp', quality: 86, clip: { x: 168, y: 84, width: 1112, height: 624 } }); await p.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1.25 }); await sleep(900); };
+  await from('lab-schedule', 'schedules');
+  await tap('+ Countdown'); await sleep(900);
+  await p.evaluate(() => { const e = [...document.querySelectorAll('.cdedit button')].find(b => b.textContent.trim() === 'Peak Hour'); if (e) e.click(); }); await sleep(600);
+  await from('lab-countdown', 'countdowns'); await tap('Schedule');
   /* v1.67: a cue list running, with the Go bar over Home; it is stopped again afterwards */
   await tap('Sequences'); await sleep(600); await press('Headline set'); await press('Start at cue 1'); await sleep(1200); await press('GO'); await sleep(2500); await sec('looks'); await sleep(2500);
   const gobar = () => p.evaluate(() => { const go = [...document.querySelectorAll('button')].find(b => b.offsetParent !== null && b.textContent.trim() === 'GO'); return go ? go.parentElement.textContent.replace(/\s+/g, ' ').trim() : ''; });

@@ -28,6 +28,7 @@ if (window.top === window.self) { try {
   document.head.appendChild(st);
   const a = document.createElement('a'); a.className = 'exitdemo'; a.href = '../live-demo.html'; a.textContent = '\u2190 Exit live demo'; document.body.appendChild(a);
 } catch (e) {} }
+GOBOS_READY.then(() => setTimeout(() => { try { renderMain(); } catch (e) {} }, 400));
 window.__demoMic = async function(want){   /* since 1.83 Sound reactive may have started the microphone by itself, so the page says which way it wants it */
   if (micClient.active && !want) { micClient.stop(); if (live.sound) $('#soundBtn').click(); renderMain(); return false; }
   if (!micClient.active) { const ok = await micClient.start(); if (ok === false || !micClient.active) return false; }
@@ -72,15 +73,24 @@ src = patch(src, "if (BJP.transport.connected || location.protocol.startsWith('h
 src = patch(src, " <b>Export show file</b> in Setup → Shows saves a copy to this device.'));", " Exporting a show file is switched off in this online demo.'));")
 src = patch(src, " Exported files open on any panel with <b>Import file</b>, and on an iPad they go to the Files app.'));", " Exporting and importing show files is switched off in this online demo.'));")
 src = patch(src, "const sh_ = el('button', 'btn', 'Save, open or export shows →');", "const sh_ = el('button', 'btn', 'Save or open shows →');")
-# Smart bulbs: the public demo names no brand that is still being tested
-src = patch(src, "'Smart bulbs (WiZ and Govee)'", "'Smart bulbs'")
-m = re.findall(r" <b>Govee lights</b> work the same way:.*?then tap Find smart bulbs\.", src)
-if len(m) != 1: sys.exit("could not find the Govee setup line")
-src = src.replace(m[0], "")
-m = re.findall(r" For Govee, check [^']*?\.(?= |')", src)
-if len(m) != 1: sys.exit("could not find the Govee search hint")
-src = src.replace(m[0], "")
-src = patch(src, "No WiZ bulbs or Govee lights answered.", "No smart bulbs answered.")
+# Smart lights: the public demo leaves out the makes that are not named on the website yet
+def drop(text, pattern, new="", what=""):
+    out_, n_ = re.subn(pattern, lambda _m: new, text, flags=re.S)
+    if n_ != 1: sys.exit("could not find exactly one " + what)
+    return out_
+src = drop(src, r" <b>Govee lights</b> work the same way:.{0,700}?along its whole length\.", what="setup line for the other makes")
+src = drop(src, r" BluHour looks for WiZ, Govee, LIFX and WLED\. For Govee, check .{0,120}?Govee Home app\.", what="search hint for the other makes")
+src = drop(src, r"; for Govee, look in the .{0,60}?list of connected devices\.", ".", "address hint")
+src = drop(src, r"This unit cannot find Govee lights by itself.{0,140}?normally\.", "Some smart lights have to be added by IP address below.", "finder note")
+src = patch(src, "'Govee lights could not be searched: '", "'Some smart lights could not be searched: '")
+src = patch(src, "{ govee: 'Govee ' + esc(b.module || 'light'), lifx: 'LIFX light', wled: 'WLED strip' }", "{ govee: 'Smart light', lifx: 'Smart light', wled: 'Smart light' }")
+src = patch(src, "govee: 'Govee', lifx: 'LIFX', wled: 'WLED' }", "govee: 'Smart light', lifx: 'Smart light', wled: 'Smart light' }")
+src = patch(src, "[['govee', '192.168.1.41', '1f80c5323236724e', 'H61D3'], ['govee', '192.168.1.42', '1f80c53232367250', 'H618A']",
+                 "[['wiz', '192.168.1.41', 'a8bb50000a3f', 'ESP25_SHRGB_01'], ['wiz', '192.168.1.42', 'a8bb50000a40', 'ESP25_SHRGB_01']")
+left = re.findall(r"\b(?:Govee|LIFX|WLED)\b[^\n]{0,60}", src)
+if left: sys.exit("a make is still named: " + " / ".join(left[:5]))
+# The demo has no gobo files beside it, only the pictures packed into the page: wait for those, then draw the gobo buttons again
+src = patch(src, "async function goboSvg(key){ ", "async function goboSvg(key){ if (!GOBOS.loaded) await GOBOS_READY; ")
 # One hint in Settings is reworded for the public demo
 src, n = re.subn(r"for a small computer such as the \w\\'s own display\.", "for a screen on a small or older computer.", src)
 if n > 1: sys.exit("the small computer hint appears more than once")
