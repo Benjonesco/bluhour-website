@@ -8,7 +8,7 @@
    and words only ever reach the page as text. No customer names, emails or sales belong in those files. */
 window.BluHourBusiness = (function () {
   "use strict";
-  var STALE_H = 15, POSTS = 10, STORE_EVERY = 10 * 60000;
+  var STALE_H = 26, POSTS = 10, STORE_EVERY = 10 * 60000;
   var TABS = [["overview", "Overview"], ["website", "Website"], ["newsletter", "Newsletter"], ["social", "Social"], ["appstore", "App Store"]], open = "overview";
   var range = 7;                               // days added up: 7 or 30. The time before it, of the same length, is what it is compared with
   var picked = "";                             // the day tapped in the chart: kept while the page redraws itself
@@ -195,7 +195,7 @@ window.BluHourBusiness = (function () {
       var n = { website: 0, newsletter: 1, social: 2, appstore: 3 }[open], d = [D.web, D.news, D.soc, D.store][n];
       ctx.show(back, head, tabs, !d ? h("section", { class: "card", id: "nonumbers" }, h("h2", null, TABS[n + 1][1]),
           h("p", null, D.text[n] ? "These numbers could not be read. The next update should replace them." : "No numbers here yet. They appear after the first run of the job that collects them."))
-        : [Date.now() - d.updated.getTime() > STALE_H * 3600000 ? h("div", { class: "banner", id: "stale" }, "These numbers are from " + ctx.ago(d.updated) + ". The job that collects them may have stopped.") : null,
+        : [Date.now() - d.updated.getTime() > STALE_H * 3600000 ? h("div", { class: "banner", id: "stale" }, "These numbers are from " + ctx.ago(d.updated) + ". The job that collects them is late or has stopped.") : null,
           n === 0 ? website(ctx, D.web) : n === 1 ? newsletter(ctx, D.news) : n === 2 ? social(ctx, D.soc, D.web) : appstore(ctx, D.store)]);
     }).catch(ctx.oops);
   }
@@ -227,7 +227,7 @@ window.BluHourBusiness = (function () {
     if (by.appstore) rows.push(["New app downloads", by.appstore.cur, v ? share(by.appstore.cur, v) + " of visits" : ""]);
     var notes = insights(D, by, refs, web), old = [["Website", D.web], ["Newsletter", D.news], ["Social", D.soc], ["App Store", D.store]].filter(function (x) { return x[1]; });
     var stale = old.filter(function (x) { return Date.now() - x[1].updated.getTime() > STALE_H * 3600000; });
-    return [stale.length ? h("div", { class: "banner", id: "stale" }, stale.map(function (x) { return x[0]; }).join(", ") + (stale.length === 1 ? " numbers are" : " numbers are") + " more than " + STALE_H + " hours old. The job that collects them may have stopped.") : null,
+    return [stale.length ? h("div", { class: "banner", id: "stale" }, stale.map(function (x) { return x[0]; }).join(", ") + " numbers are more than " + STALE_H + " hours old. The job that collects them is late or has stopped.") : null,
       h("div", { class: "row" }, h("h2", null, "Last " + range + " days"), h("span", { class: "grow" }), h("span", { class: "sub" }, "beside the " + range + " days before")),
       kpis(ctx, f, range, function (t) { open = t; picked = ""; view(ctx); }),
       h("div", { class: "grid" },
