@@ -10,12 +10,17 @@
   var VAULT = "bluhour.units.vault", SESSION = "bluhour.units.session";
   var BUSY = { install: "Installing", restart: "Restarting the app", reboot: "Restarting the board", check: "Checking", undo: "Going back", diag: "Running diagnostics",
                "show-export": "Exporting", "password-reset": "Making a new password", session: "Logging on", logoff: "Logging off", report: "Fetching" };
+  var LABEL = { install: "Install", restart: "Restart the app", reboot: "Restart the board", check: "Check for update", undo: "Go back a build", diag: "Run diagnostics",
+                "show-export": "Export the show", "show-load": "Send the show", "password-reset": "Reset password", session: "Log on", logoff: "Log off", report: "Report now" };
   var LOOK = ["session", "logoff", "report", "check", "diag"];
-  var ROUNDS = 600000, IDLE_LOCK_MIN = 30, SILENT_H = 3, PIN_SHOW_S = 30;
+  var ROUNDS = 600000, IDLE_LOCK_MIN = 30, PIN_SHOW_S = 30;
+  // How old a report may be. A logged-on unit reports every two minutes and any other about once an hour.
+  var FRESH_S = 300, MISSED_S = 5400, ANSWER_S = 45, SLOW_S = 150, SLOW = ["check", "install", "undo", "diag", "show-export", "show-load", "password-reset", "restart", "reboot"];
   var RESET_LIFE_S = 300;                     // a password reset the unit has not picked up in five minutes is void: it must never come as a surprise later
   var S = { token: "", logs: "", src: "", seed: null, key: null, pub: "", login: "", branch: "",
             tree: [], blobs: {}, boards: [], view: "fleet", unit: "", tab: "health", timer: 0, lastTouch: Date.now(),
-            ownerKey: null, releases: null, bio: null, bioPass: "", bioTried: false, bioAsked: false, push: "", pushTok: "", pushBusy: false, pushErr: "", relAt: 0, relErr: "", offered: {}, flight: {}, autoUntil: 0, text: {}, busy: {}, archived: {}, live: {}, quick: 0 };
+            ownerKey: null, releases: null, bio: null, bioPass: "", bioTried: false, bioAsked: false, push: "", pushTok: "", pushBusy: false, pushErr: "", relAt: 0, relErr: "", offered: {}, flight: {}, autoUntil: 0, text: {}, busy: {}, archived: {}, live: {}, quick: 0,
+            off: {}, gone: {}, askedAt: {}, line: {} };   // off: logged off from here, whatever the unit says; gone: unanswered requests put away; askedAt: the report that was newest when a unit was last asked for a fresh one
   var TOPICS = { lights: "Lights not responding", color: "Wrong colors or levels", panel: "Screen slow or stuck", connect: "Cannot connect a phone or tablet", sound: "Sound reactive not working", other: "Something else" };
   var app = document.getElementById("app");
   // An iPad on its side (or a 13-inch one either way) and a computer's window: the ways around and the units stay listed on
@@ -617,20 +622,35 @@
     var u = st.update || {}, have = [u.on_disk || (st.app || {}).build].concat((u.staged || []).map(function (x) { return x.build; })), r = released(st);
     return r && have[0] && have.every(function (v) { return !v || verCmp(v, r) < 0; }) ? r : "";
   }
-  function stateOf(st, latest) {
-    var a = st.app || {}, u = st.update || {}, t = when(st.time);
-    if (!t) return ["bad", "No report yet"];
-    var hours = (Date.now() - t.getTime()) / 3600000;
-    if (hours > SILENT_H) return ["bad", "No report for " + (hours < 72 ? Math.floor(hours) + " hours" : Math.floor(hours / 24) + " days")];
+  // A report says how a unit was when it wrote it, not how it is now. So a unit is only called well when it has just been
+  // heard; a request it never took, or a report that is overdue, says that it is not there.
+  function age(b) { var t = when(b.st.time); return t ? Math.max(0, (Date.now() - t.getTime()) / 1000) : Infinity; }
+  function clock(d) {
+    var today = Math.abs(Date.now() - d.getTime()) < 12 * 3600000;
+    return d.toLocaleString([], today ? { hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  }
+  function heard(b) { var t = when(b.st.time); return !t ? "never heard from" : age(b) < 90 ? "heard just now" : "last heard " + ago(t); }
+  function reach(b) {                          // "online", "quiet" (last heard a while ago, and that is normal), "missing", or "none"
+    if (!when(b.st.time)) return "none";
+    if (ignored(b).some(function (c) { return c.seen !== undefined ? c.seen === b.st.time : when(b.st.time).getTime() < c.issued * 1000; })) return "missing";
+    if (age(b) < FRESH_S) return "online";
+    return (b.st.session || {}).open && !S.off[b.name] || age(b) > MISSED_S ? "missing" : "quiet";
+  }
+  function stateOf(b) {
+    var st = b.st, a = st.app || {}, u = st.update || {}, r = reach(b), n, late;
+    if (r === "none") return ["bad", "No report yet"];
+    if (r === "missing") return ["bad", "Not answering, " + heard(b)];
     if (!a.answering) return ["bad", "Lighting app not answering"];
     if ((st.alerts || []).length) return ["bad", st.alerts.join(", ")];
     if (u.problem) return ["bad", u.problem];
-    if (u.restart_needed) return ["warn", "Build " + u.on_disk + " installed, restart needed"];
-    var staged = (u.staged || []).filter(function (b) { return verCmp(b.build, u.on_disk) > 0; });
-    if (staged.length) return ["warn", "Build " + staged[0].build + " downloaded, waiting to be installed"];
-    if (newer(st)) return ["warn", "Build " + newer(st) + " is available, not downloaded yet"];
-    if (latest && verCmp(u.on_disk || a.build, latest) < 0) return ["warn", "Latest release is " + latest + ", not downloaded yet"];
-    return ["ok", "Running well"];
+    late = r === "quiet" ? ", " + heard(b) : "";
+    if (u.restart_needed) return ["warn", "Build " + u.on_disk + " installed, restart needed" + late];
+    var staged = (u.staged || []).filter(function (x) { return verCmp(x.build, u.on_disk) > 0; });
+    if (staged.length) return ["warn", "Build " + staged[0].build + " downloaded, waiting to be installed" + late];
+    // only builds this unit can get: what its own channel offers, or what it found itself. Never what another unit has.
+    n = newer(st) || (u.latest_release && verCmp(u.on_disk || a.build, u.latest_release) < 0 ? ver(u.latest_release).join(".") : "");
+    if (n) return ["warn", "Build " + n + " is available, not downloaded yet" + late];
+    return r === "online" ? ["ok", "Running well", ""] : ["ok", "Fine when " + heard(b), " old"];      // " old": a gray dot, because it is not known to be well now
   }
   function every(st) {                        // how often this unit looks for commands: check_s on newer units, check_min on older ones
     var c = st.commands || {}, sec = Number(c.check_s) || (Number(c.check_min) || 2) * 60;
@@ -661,8 +681,7 @@
     return svg;
   }
   function trouble() {                         // how many things on the units want a look: units not well, and open problem reports
-    var latest = latestBuild();
-    return S.boards.reduce(function (n, b) { return n + (stateOf(b.st, latest)[0] === "bad" ? 1 : 0) + openReports(b).length; }, 0);
+    return S.boards.reduce(function (n, b) { return n + (stateOf(b)[0] === "bad" ? 1 : 0) + openReports(b).length; }, 0);
   }
   function place(p, cls) {
     var here = S.view === p[0] || (p[0] === "fleet" && S.view === "unit" && !WIDE.matches), n = p[0] === "fleet" ? trouble() : 0;
@@ -691,7 +710,7 @@
   function fleetView() {
     var latest = latestBuild(), counts = { ok: 0, warn: 0, bad: 0 }, openN = 0, U = window.BluHourUptime, V = window.BluHourService, k = kit(), svc = {}, newest = null;
     var rows = S.boards.map(function (b) {
-      var s = stateOf(b.st, latest), a = b.st.app || {}, t = when(b.st.time);
+      var s = stateOf(b), a = b.st.app || {}, t = when(b.st.time);
       var open = openReports(b).length, nn = b.notes.notes.length;
       counts[s[0]]++; openN += open;
       if (t && (!newest || t > newest)) newest = t;
@@ -700,24 +719,25 @@
         h("td", { class: "serial" }, b.name),
         h("td", null, b.st.venue || "-", svc[b.name]),
         h("td", null, a.build || (b.st.update || {}).on_disk || "-"),
-        h("td", null, h("span", { class: "pill " + s[0] }, s[1])),
+        h("td", null, h("span", { class: "pill " + s[0] + (s[2] || "") }, s[1])),
         h("td", null, ago(t), (b.st.session || {}).open ? h("div", { class: "sub" }, "logged on") : null),
         h("td", null, open ? h("span", { class: "pill bad", "data-open": String(open) }, open + " open") : null, nn ? h("div", { class: "sub" }, nn + (nn === 1 ? " note" : " notes")) : (open ? null : "-")),
         h("td", null, { on: "Ready", off: "Not set up", other: "Other key" }[keyState(b.st)]));
     });
     // the one line that says whether anything needs doing
-    var n = S.boards.length, bad = S.boards.filter(function (b) { return stateOf(b.st, latest)[0] === "bad"; }), cls = bad.length || openN ? "bad" : counts.warn ? "warn" : "ok";
+    var n = S.boards.length, bad = S.boards.filter(function (b) { return stateOf(b)[0] === "bad"; }), cls = bad.length || openN ? "bad" : counts.warn ? "warn" : "ok";
     var words = !n ? "No units yet" : bad.length ? (bad.length === 1 ? "1 unit needs a look" : bad.length + " units need a look")
       : openN ? (openN === 1 ? "1 problem report is open" : openN + " problem reports are open")
-      : counts.warn ? (n === 1 ? "Your unit is running, with an update waiting" : "All " + n + " units are running, " + counts.warn + " with an update waiting")
-      : n === 1 ? "Your unit is running well" : "All " + n + " units are running well";
+      : counts.warn ? (n === 1 ? "Your unit has an update waiting" : "No unit has a problem, " + counts.warn + (counts.warn === 1 ? " has" : " have") + " an update waiting")
+      : S.boards.every(function (b) { return reach(b) === "online"; }) ? (n === 1 ? "Your unit is running well" : "All " + n + " units are running well")
+      : n === 1 ? "Your unit was fine when last heard" : "All " + n + " units were fine when last heard";
     var hero = h("section", { class: "hero " + cls, id: "hero" }, h("div", { class: "row" }, h("span", { class: "dot" }), h("h1", { id: "herowords" }, words), h("span", { class: "grow" }),
         h("button", { class: "btn small quiet", on: { click: function () { refresh(true); } } }, "Refresh")),
       bad.length ? h("ul", { class: "list" }, bad.map(function (b) {
         return h("li", { class: "unit", tabindex: "0", "data-unit": b.name, on: { click: function () { openUnit(b.name); }, keydown: function (e) { if (e.key === "Enter") openUnit(b.name); } } },
-          h("span", null, h("b", { class: "mono" }, b.name), " ", h("span", { class: "sub" }, b.st.venue || "")), h("span", { class: "state bad" }, stateOf(b.st, latest)[1]));
+          h("span", null, h("b", { class: "mono" }, b.name), " ", h("span", { class: "sub" }, b.st.venue || "")), h("span", { class: "state bad" }, stateOf(b)[1]));
       })) : null,
-      h("p", { class: "sub" }, n ? "Newest report " + ago(newest) + ". Each unit reports about once an hour, and at once when something changes." : "A unit appears here after its first report."));
+      h("p", { class: "sub" }, n ? "Newest report " + ago(newest) + ". Each unit reports about once an hour. Open one to ask how it is right now." : "A unit appears here after its first report."));
 
     var tRep = h("b", { id: "t-reporting" }, "…"), tWar = h("b", { id: "t-warranty" }, "…"), act = h("ul", { class: "list", id: "activity" }, h("li", null, h("span", { class: "sub" }, "Reading…")));
     later("up", U.each(k, S.boards), function (up) {
@@ -743,7 +763,7 @@
       openReportsCard(),
       h("div", { class: "tiles" },
         h("div", { class: "tile" }, h("b", null, S.boards.length), h("span", null, S.boards.length === 1 ? "unit" : "units")),
-        h("div", { class: "tile" }, h("b", null, counts.ok), h("span", null, "running well")),
+        h("div", { class: "tile" }, h("b", null, counts.ok), h("span", null, "no problem seen")),
         h("div", { class: "tile" }, h("b", null, counts.warn), h("span", null, "update waiting")),
         h("div", { class: "tile" + (counts.bad ? " hot" : "") }, h("b", null, counts.bad), h("span", null, "need a look")),
         h("div", { class: "tile" + (openN ? " hot" : "") }, h("b", { id: "opencount" }, openN), h("span", null, "open problem reports")),
@@ -788,16 +808,15 @@
         h("div", { class: "row" }, h("button", { class: "btn", id: "locknow", on: { click: lock } }, "Lock now"))));
   }
   function sideList() {                        // the ways around and every unit, always in reach, beside whatever is open
-    var latest = latestBuild();
     return h("nav", { class: "side", id: "side", "aria-label": "Sections and units" },
       PLACES.map(function (p) { return place(p, "sideitem home"); }),
       h("div", { class: "sidehead" }, S.boards.length === 1 ? "1 unit" : S.boards.length + " units"),
       S.boards.map(function (b) {
-        var s = stateOf(b.st, latest), a = b.st.app || {}, open = openReports(b).length, build = a.build || (b.st.update || {}).on_disk;
+        var s = stateOf(b), a = b.st.app || {}, open = openReports(b).length, build = a.build || (b.st.update || {}).on_disk;
         return h("button", { class: "sideitem", "data-unit": b.name, "aria-current": S.view === "unit" && S.unit === b.name ? "page" : null, on: { click: function () { openUnit(b.name); } } },
           h("span", { class: "line" }, h("b", { class: "mono" }, b.name), h("span", { class: "sub" }, ago(when(b.st.time)))),
           h("span", { class: "line" }, h("span", { class: "venue" }, b.st.venue || "No venue"), h("span", { class: "sub" }, build ? "Build " + build : "")),
-          h("span", { class: "state " + s[0] }, s[1]),
+          h("span", { class: "state " + s[0] + (s[2] || "") }, s[1]),
           open ? h("span", { class: "state bad" }, open + (open === 1 ? " open problem report" : " open problem reports")) : null);
       }));
   }
@@ -836,27 +855,74 @@
 
   // ---------------------------------------------------------------- one unit
   function unitOf(name) { return S.boards.find(function (b) { return b.name === name; }); }
-  function openUnit(name, tab) { S.view = "unit"; S.unit = name; S.tab = tab || "health"; S.autoUntil = 0; window.scrollTo(0, 0); render(); schedule(); }
+  function openUnit(name, tab) { delete S.askedAt[name]; S.view = "unit"; S.unit = name; S.tab = tab || "health"; S.autoUntil = 0; window.scrollTo(0, 0); render(); schedule(); }
   function files(name, dir) {
     var p = "boards/" + name + "/" + dir + "/";
     return S.tree.filter(function (t) { return t.path.indexOf(p) === 0; }).map(function (t) { return t.path.slice(p.length); }).sort().reverse();
   }
-  function pending(b) {                       // commands the unit has not answered yet: those sent from this browser, and any
+  function patience(b, cmd) {                 // how long a unit gets to answer: a slow job longer, and one that looks less often too
+    var c = b.st.commands || {}, look = Number(c.check_s) || (Number(c.check_min) || 2) * 60;
+    return (SLOW.indexOf(cmd) >= 0 ? SLOW_S : ANSWER_S) + (look > 10 ? look : 0);
+  }
+  function asks(b) {                          // requests the unit has not answered: those sent from this browser, and any
     var done = {}, seen = {};                 // still waiting in the repository (so a reload, or another device, sees them too)
     (((b.st.commands || {}).results) || []).forEach(function (r) { done[r.id] = r; });
-    return (S.busy[b.name] || []).concat(b.cmds || []).filter(function (c) {
-      if (seen[c.id] || done[c.id] || !(c.expires * 1000 > Date.now())) return false;
+    return (S.busy[b.name] || []).concat((b.cmds || []).filter(function (c) { return c.expires * 1000 > Date.now(); })).filter(function (c) {
+      if (seen[c.id] || done[c.id] || S.gone[c.id]) return false;
       return (seen[c.id] = true);
     });
   }
-  function send(b, cmd, arg, life) {
+  function overdue(b, c) { return Date.now() / 1000 - c.issued >= patience(b, c.cmd); }
+  function pending(b) { return asks(b).filter(function (c) { return !overdue(b, c); }); }       // still worth waiting for
+  function ignored(b) { return asks(b).filter(function (c) { return overdue(b, c); }); }        // the unit never took these
+  function withdraw(b, ids) {                 // take requests back out of the unit's file, so it cannot carry them out later
+    var path = "boards/" + b.name + "/commands.json";
+    return inTurn(b.name, function () { return gh("GET", repoPath(path), { missing: null }).then(function (cur) {
+      var old = []; try { old = JSON.parse(new TextDecoder().decode(unb64(cur.content))).commands || []; } catch (e) { /* none */ }
+      var keep = old.filter(function (o) { return o && ids.indexOf(o.id) < 0; });
+      if (!cur || keep.length === old.length) return;
+      return gh("PUT", repoPath(path), { body: { message: b.name + ": a request was withdrawn on the units page", content: b64(utf8(JSON.stringify({ commands: keep }, null, 1) + "\n")), branch: S.branch, sha: cur.sha } });
+    }); }).then(function () { ids.forEach(function (i) { S.gone[i] = 1; }); });
+  }
+  function askFresh(b) {                      // a quiet "how are you now?", once for each report we have
+    if (keyState(b.st) !== "on" || document.hidden || S.askedAt[b.name] === (b.st.time || "-") || asks(b).some(function (c) { return c.cmd === "report" && !overdue(b, c); })) return;
+    S.askedAt[b.name] = b.st.time || "-";
+    setTimeout(function () { var n = unitOf(b.name); if (S.token && n) send(n, "report", "", RESET_LIFE_S, true).catch(function () { /* the line still says when it was last heard */ }); }, 0);
+  }
+  function unanswered(b) {                    // what to say, and do, about requests the unit never took
+    var list = ignored(b).filter(function (c) { return !c.auto && c.cmd !== "report"; });
+    return list.map(function (c) {
+      var name = LABEL[c.cmd] || c.cmd, open = c.expires * 1000 > Date.now();
+      var away = function () { S.gone[c.id] = 1; render(); };
+      if (c.cmd === "logoff") return h("div", { class: "banner", "data-unanswered": c.cmd }, h("p", null, "You are logged off here. " + b.name + " did not answer, so its own log-on ends by itself" + (when((b.st.session || {}).until) ? " at " + clock(when(b.st.session.until)) : "") + "."),
+        h("div", { class: "row" }, h("button", { class: "btn small", on: { click: away } }, "OK")));
+      return h("div", { class: "banner bad", "data-unanswered": c.cmd },
+        h("p", null, h("b", null, name + ": " + b.name + " did not answer."), (c.seen !== undefined && c.seen !== b.st.time ? " It has reported since then, but said nothing about this." : "") +
+          (open ? " If it comes back before " + clock(new Date(c.expires * 1000)) + " it will still do this, unless you cancel." : " The request has run out, so it will not be done later.")),
+        h("div", { class: "row" }, h("button", { class: "btn small", "data-again": c.cmd, on: { click: function (ev) {
+          ev.target.disabled = true;
+          withdraw(b, [c.id]).then(function () { return send(b, c.cmd, c.arg, c.expires - c.issued); }).then(function () { toast(name + " sent again. Waiting for the unit."); }).catch(function (e) { ev.target.disabled = false; oops(e); });
+        } } }, "Try again"), h("button", { class: "btn small quiet", "data-cancel": c.cmd, on: { click: function (ev) {
+          if (!open) return away();
+          ev.target.disabled = true;
+          withdraw(b, [c.id]).then(function () { toast("Cancelled. " + b.name + " will not do it later."); render(); }).catch(function (e) { ev.target.disabled = false; oops(e); });
+        } } }, open ? "Cancel" : "OK")));
+    });
+  }
+  function send(b, cmd, arg, life, auto) {
     var fkey = b.name + ":" + cmd;
     if (S.flight[fkey] || (cmd !== "session" && pending(b).some(function (c) { return c.cmd === cmd; }))) return Promise.reject(new Error("That is already on its way to " + b.name + "."));
     S.flight[fkey] = 1;
     render();                                 // its button goes grey now, not when GitHub has answered
-    return sendNow(b, cmd, arg, life).then(function (c) { delete S.flight[fkey]; return c; }, function (e) { delete S.flight[fkey]; throw e; });
+    return sendNow(b, cmd, arg, life, auto).then(function (c) { delete S.flight[fkey]; return c; }, function (e) { delete S.flight[fkey]; throw e; });
   }
-  function sendNow(b, cmd, arg, life) {
+  function inTurn(name, fn) {                  // one change to a unit's file at a time: two at once would refuse each other
+    var p = (S.line[name] || Promise.resolve()).then(fn);
+    S.line[name] = p.catch(function () { /* told to whoever asked */ });
+    return p;
+  }
+  function sendNow(b, cmd, arg, life, auto) { return inTurn(b.name, function () { return sendIt(b, cmd, arg, life, auto); }); }
+  function sendIt(b, cmd, arg, life, auto) {
     var now = Math.floor(Date.now() / 1000), path = "boards/" + b.name + "/commands.json";
     var c = { id: crypto.randomUUID(), serial: b.name, cmd: cmd, arg: arg || "", issued: now, expires: now + (life || 900) };
     var text = "bluhour-command-v1\n" + [c.serial, c.id, c.cmd, c.arg, c.issued, c.expires].join("\n");
@@ -866,13 +932,17 @@
     }).then(function (cur) {
       var old = []; try { old = JSON.parse(new TextDecoder().decode(unb64(cur.content))).commands || []; } catch (e) { /* none yet */ }
       var done = {}; (((b.st.commands || {}).results) || []).forEach(function (r) { done[r.id] = 1; });
-      old = old.filter(function (o) { return o && !done[o.id] && o.expires > now; }).slice(-8);
+      old = old.filter(function (o) { return o && !done[o.id] && !S.gone[o.id] && o.expires > now; }).slice(-8);
       var body = { message: b.name + ": " + cmd + " asked from the units page", content: b64(utf8(JSON.stringify({ commands: old.concat([c]) }, null, 1) + "\n")), branch: S.branch };
       if (cur && cur.sha) body.sha = cur.sha;
       return gh("PUT", repoPath(path), { body: body });
     }).then(function () {
+      c.auto = !!auto; c.seen = b.st.time || "";      // for this page only: neither is in what was sent
+      if (cmd === "session") delete S.off[b.name];
       (S.busy[b.name] = S.busy[b.name] || []).push(c);
-      render(); schedule(5000);
+      if (!auto || !typing()) render();
+      schedule(5000);
+      setTimeout(function () { if (S.token && !typing() && document.getElementById("modal").hidden) render(); }, patience(b, cmd) * 1000 + 1500);      // time to say it did not answer
       watch(b.name, c);
       return c;
     });
@@ -880,7 +950,7 @@
   function oops(e) { toast(e.message || String(e)); if (e.status === 401) lock(); }
   function ask(b, label, cmd, arg, opt) {
     opt = opt || {};
-    var go = function () { send(b, cmd, arg).then(function () { toast(label + " sent to " + b.name + ". Waiting for the unit."); }).catch(oops); };
+    var go = function () { send(b, cmd, arg).then(function () { if (opt.then) return opt.then(); toast(label + " sent to " + b.name + ". Waiting for the unit."); }).catch(oops); };
     var lookOnly = (b.st.commands || {}).controls === "view" && LOOK.indexOf(cmd) < 0;
     var onItsWay = S.flight[b.name + ":" + cmd] || pending(b).some(function (c) { return c.cmd === cmd; });      // never the same thing twice while the first is on its way
     if (onItsWay) { opt = Object.assign({}, opt, { disabled: true }); label = (BUSY[cmd] || label) + "…"; }
@@ -910,25 +980,33 @@
   function unitView() {
     var b = unitOf(S.unit);
     if (!b) { S.view = "fleet"; return fleetView(); }
-    var st = b.st, s = stateOf(st, latestBuild()), ks = keyState(st), sess = st.session || {}, on = !!sess.open && st.detail === "full";
-    var wait = pending(b), until = when(sess.until);
+    var st = b.st, s = stateOf(b), ks = keyState(st), sess = st.session || {}, r = reach(b);
+    if (!sess.open) delete S.off[b.name];      // the unit has caught up
+    var on = !!sess.open && st.detail === "full" && !S.off[b.name];
+    var wait = pending(b), until = when(sess.until), asking = wait.some(function (c) { return c.cmd === "report"; });
+    if (until && until.getTime() < Date.now()) on = false;      // it ran out, whether or not the unit could say so
+    if (r !== "online" || on && age(b) > FRESH_S / 2 + 30) askFresh(b);
     var head = [
       h("div", { class: "row" }, h("button", { class: "btn small quiet", id: "back", on: { click: function () { S.view = "fleet"; render(); schedule(); } } }, "← Home")),
-      h("div", { class: "row" }, h("h1", null, b.name), h("span", { class: "sub" }, st.venue || ""), h("span", { class: "pill " + s[0] }, s[1]), h("span", { class: "grow" }),
-        h("span", { class: "sub" }, "Last report " + ago(when(st.time)))),
+      h("div", { class: "row" }, h("h1", null, b.name), h("span", { class: "sub" }, st.venue || ""), h("span", { class: "pill " + s[0] + (s[2] || "") }, s[1]), h("span", { class: "grow" }),
+        h("span", { class: "sub", id: "heard" }, asking && age(b) > 90 ? "Asking it now…" : when(st.time) ? "Last heard " + (age(b) < 90 ? "just now" : clock(when(st.time)) + ", " + ago(when(st.time))) : ""),
+        ks === "on" && !asking && age(b) > 90 ? h("button", { class: "btn small quiet", id: "asknow", on: { click: function () { delete S.askedAt[b.name]; ignored(b).forEach(function (c) { if (c.cmd === "report") S.gone[c.id] = 1; }); askFresh(b); } } }, "Ask again") : null),
       ownerWarning()];
+    if (r === "missing" && (!asking || ignored(b).length)) head.push(h("div", { class: "banner bad", id: "notthere" }, h("b", null, b.name + " is not answering. "), "It may have no power or no internet: that cannot be told from here. What is shown below is how it was at " + clock(when(st.time)) + "."));
+    head = head.concat(unanswered(b));
     var nRep = openReports(b).length;
     if (nRep && S.tab !== "notes") head.push(h("div", { class: "banner bad", id: "openbanner" }, (nRep === 1 ? "1 problem report from this unit is open. " : nRep + " problem reports from this unit are open. "),
       h("button", { class: "btn small", on: { click: function () { S.tab = "notes"; render(); var n = document.getElementById("notes"); if (n) n.scrollIntoView(); } } }, "Show")));
-    if (wait.length) head.push(h("div", { class: "banner info", id: "waiting" }, "Waiting for the unit: " + wait.map(function (c) { return c.cmd; }).join(", ") +
+    var shown = wait.filter(function (c) { return !c.auto && !(c.cmd === "logoff" && S.off[b.name]); });
+    if (shown.length) head.push(h("div", { class: "banner info", id: "waiting" }, "Waiting for the unit: " + shown.map(function (c) { return LABEL[c.cmd] || c.cmd; }).join(", ") +
       ". A unit that is not logged on looks for commands every " + every(st) + "; a logged on unit, every few seconds."));
     var last = (((st.commands || {}).results) || []).slice(-1)[0];
     var stale = last && !last.ok && last.cmd === "install" && (st.update || {}).restart_needed;      // the build is in place: nothing failed that matters
-    if (last && !stale && (S.busy[b.name] || []).some(function (c) { return c.id === last.id; }))
+    if (last && !stale && (S.busy[b.name] || []).some(function (c) { return c.id === last.id && !c.auto; }))
       head.push(h("div", { class: "banner " + (last.ok ? "info" : "bad"), id: "lastresult" }, (last.ok ? "Done: " : "Did not work: ") + last.cmd + ". " + last.msg));
 
     loadReleases();
-    if (ks === "on") { autoCheck(b); offer(b); }                 // the install and restart prompts, logged on or not
+    if (ks === "on" && r !== "missing") { autoCheck(b); offer(b); }                 // the install and restart prompts, logged on or not
     if (!on) {
       var body;
       if (ks === "off") body = h("section", { class: "card" }, h("h2", null, "Remote control is not set up on this unit"),
@@ -945,13 +1023,13 @@
     }
     // logged on: keep it open while this page is being used, for at most two hours without a click
     if (!S.autoUntil) S.autoUntil = Date.now() + 2 * 3600000;
-    if (until && until.getTime() - Date.now() < 8 * 60000 && Date.now() < S.autoUntil && !document.hidden && !wait.some(function (c) { return c.cmd === "session"; }))
-      send(b, "session", "30").catch(oops);
+    if (until && until.getTime() - Date.now() < 8 * 60000 && Date.now() < S.autoUntil && !document.hidden && r === "online" && !wait.some(function (c) { return c.cmd === "session"; }))
+      send(b, "session", "30", 0, true).catch(oops);
     var nOpen = openReports(b).length;
     var tabs = [["health", "Health"], ["notes", "Notes" + (nOpen ? " (" + nOpen + " open)" : "")], ["control", "Update and restart"], ["diag", "Diagnostics"], ["logs", "Logs"], ["shows", "Shows"], ["history", "History"]];
     show(head,
-      h("div", { class: "row" }, h("span", { class: "pill ok", id: "loggedon" }, "Logged on" + (until ? " until " + until.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "")),
-        h("span", { class: "grow" }), ask(b, "Log off", "logoff", "", {})),
+      h("div", { class: "row" }, h("span", { class: "pill " + (r === "online" ? "ok" : "warn"), id: "loggedon" }, "Logged on" + (until ? " until " + until.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "")),
+        h("span", { class: "grow" }), ask(b, "Log off", "logoff", "", { then: function () { S.off[b.name] = 1; render(); } })),
       h("div", { class: "tabs", role: "tablist" }, tabs.map(function (t) {
         return h("button", { role: "tab", "aria-selected": String(S.tab === t[0]), "data-tab": t[0], on: { click: function () { S.tab = t[0]; render(); } } }, t[1]);
       })),
@@ -1199,10 +1277,10 @@
     return loadTree().then(function () { if (manual || !typing()) render(); schedule(); }).catch(function (e) { oops(e); if (S.token) schedule(60000); });
   }
   // While a command is on its way, the unit's own report is looked at every two seconds, so the answer shows as soon as
-  // the unit has written it. GitHub does not count an "unchanged" answer against the hourly limit. After a minute and a
-  // half, or if a look fails, the ordinary refresh below carries on alone.
+  // the unit has written it. GitHub does not count an "unchanged" answer against the hourly limit. Once the unit has
+  // had its time, or if a look fails, the ordinary refresh below carries on alone.
   function watch(name, c) {
-    var until = Date.now() + 90000, tag = "", path = repoPath("boards/" + name + "/status.json");
+    var until = Date.now() + 1000 * Math.max(90, (unitOf(name) ? patience(unitOf(name), c.cmd) : 0) + 10), tag = "", path = repoPath("boards/" + name + "/status.json");
     clearTimeout(S.quick);
     function next() { S.quick = setTimeout(look, 2000); }
     function look() {

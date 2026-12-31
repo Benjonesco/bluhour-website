@@ -236,3 +236,6 @@ input[type=date]{font:15px/1.3 inherit;color:var(--text);background:var(--night)
 }
 @media (pointer:coarse){.seg button{min-height:44px}}
 @media (hover:none){tr.unit:hover td,.list li.unit:hover{background:transparent}}
+/* a unit that was well when last heard, and has not been heard since: gray, not green */
+.pill.old::before,.state.old::before{background:var(--muted)}
+.banner p{margin:0}.banner p + .row{margin-top:10px}
