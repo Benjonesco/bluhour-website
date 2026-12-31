@@ -358,6 +358,9 @@
       document.getElementById("who").textContent = S.logs;
       document.getElementById("lock").hidden = false;
       S.view = "fleet";
+      // Unlocked with Enter, the passphrase box still has the cursor, and refresh() never redraws under someone typing:
+      // the form would stay on "Unlocking…" for good.
+      if (document.activeElement && app.contains(document.activeElement)) document.activeElement.blur();
       return refresh();
     }).then(function () {                      // a link from a problem report email: straight to that unit's notes
       var want = S.wantUnit; S.wantUnit = "";
