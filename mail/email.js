@@ -20,7 +20,7 @@
   var TYPES = {
     product: { label: 'New product', topics: ['products'], eyebrow: 'New from BluHour', hero: 'hero-home',
       subject: 'Meet the new BluHour', headline: 'Meet the new BluHour.',
-      body: 'Say what it is and who it is for in a sentence or two.\n\nThen one short paragraph on why it matters to a venue, studio or gym.',
+      body: 'Say what it is and who it is for in a sentence or two.\n\nThen one short paragraph on why it matters to a venue, church, studio or gym.',
       bulletsTitle: 'What you get', bullets: 'First highlight\nSecond highlight\nThird highlight',
       btnLabel: 'See what it does', btnUrl: SITE + '/features.html' },
     sale: { label: 'Sale', topics: ['sales'], eyebrow: 'Limited time', hero: 'hero-sunset',
