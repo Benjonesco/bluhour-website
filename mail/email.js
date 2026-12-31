@@ -20,11 +20,11 @@
   var TYPES = {
     product: { label: 'New product', topics: ['products'], eyebrow: 'New from BluHour', hero: 'hero-home',
       subject: 'Meet the new BluHour', headline: 'Meet the new BluHour.',
-      body: 'Say what it is and who it is for in a sentence or two.\n\nThen one short paragraph on why it matters to a venue.',
+      body: 'Say what it is and who it is for in a sentence or two.\n\nThen one short paragraph on why it matters to a venue, studio or gym.',
       bulletsTitle: 'What you get', bullets: 'First highlight\nSecond highlight\nThird highlight',
       btnLabel: 'See what it does', btnUrl: SITE + '/features.html' },
     sale: { label: 'Sale', topics: ['sales'], eyebrow: 'Limited time', hero: 'hero-sunset',
-      subject: 'A BluHour offer, this week only', headline: 'Light up your venue for less.',
+      subject: 'A BluHour offer, this week only', headline: 'Light up your space for less.',
       body: 'Say what is on offer and who it is for.',
       offerBig: '15% off', offerSmall: 'every BluHour panel', offerCode: '', offerEnds: '',
       btnLabel: 'Book a demo', btnUrl: SITE + '/contact.html' },
